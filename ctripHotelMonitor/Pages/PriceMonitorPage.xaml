@@ -1,0 +1,320 @@
+<Page
+    x:Class="ctripHotelMonitor.Pages.PriceMonitorPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:dev="using:DevWinUI"
+    xmlns:local="using:ctripHotelMonitor.Pages">
+        <Page.Resources>
+        <DataTemplate x:Key="RoomCardTemplate" x:DataType="local:RoomGroupItem">
+            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1" CornerRadius="8"
+                    HorizontalAlignment="Stretch" VerticalAlignment="Top">
+                <StackPanel>
+                    <Grid Height="188">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="1.25*" />
+                        </Grid.ColumnDefinitions>
+                        <Border CornerRadius="8,0,0,0" Background="{ThemeResource CardStrokeColorDefaultBrush}">
+                            <Image Source="{x:Bind Image}" Stretch="UniformToFill" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Padding="16" Spacing="8" VerticalAlignment="Center">
+                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                       TextWrapping="Wrap" MaxLines="3" />
+                            <TextBlock Text="{x:Bind Summary}" Style="{StaticResource BodyTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextWrapping="Wrap" MaxLines="3" />
+                            <TextBlock Text="{x:Bind Price}" Style="{StaticResource SubtitleTextBlockStyle}"
+                                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                        </StackPanel>
+                    </Grid>
+                    <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
+                    <!-- 房型级折叠保留原来的 Expander；每个价格方案内部的细节政策再用 Reasoning 折叠 -->
+                    <Expander Header="{x:Bind OfferHeader}" IsExpanded="False"
+                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                              CornerRadius="0,0,8,8">
+                        <!--
+                            价格方案行在 Loaded 里一次性生成（见 OfferHost_Loaded）。
+                            不用 ItemsControl：容器要到展开动画过程中才创建，动画会以 0 高度/陈旧高度为目标，
+                            出现“先展开一个空白面板再补上内容”的闪烁。
+                        -->
+                        <StackPanel x:Name="OfferHost" Margin="16,0,16,16" Tag="{x:Bind Offers}"
+                                    Loaded="OfferHost_Loaded" />
+                    </Expander>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+    </Page.Resources>
+    <Grid x:Name="PageRoot" Padding="36" RowSpacing="0" HorizontalAlignment="Stretch">
+
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="PageTitle" x:Uid="PriceMonitorTitle" Style="{StaticResource TitleTextBlockStyle}"
+                       VerticalAlignment="Center" />
+
+            <!-- 查找房型 / 价格监控 与标题同一行，间距 16px -->
+            <dev:SelectorBarSegmented x:Name="ViewSelector" Grid.Column="1" VerticalAlignment="Center"
+                                      Margin="0,4,0,0">
+                <SelectorBarItem Text="查找房型" IsSelected="True">
+                    <SelectorBarItem.Icon>
+                        <FontIcon Glyph="&#xE721;" />
+                    </SelectorBarItem.Icon>
+                </SelectorBarItem>
+                <SelectorBarItem Text="价格监控">
+                    <SelectorBarItem.Icon>
+                        <FontIcon Glyph="&#xE9D2;" />
+                    </SelectorBarItem.Icon>
+                </SelectorBarItem>
+            </dev:SelectorBarSegmented>
+
+            <StackPanel x:Name="ProfileSummary" Grid.Column="3" Orientation="Horizontal" Spacing="10"
+                        VerticalAlignment="Center">
+                <!-- 未登录时显示在用户信息左侧；登录后隐藏 -->
+                <Button x:Name="LoginButton" Click="LoginButton_Click" VerticalAlignment="Center"
+                        Visibility="Collapsed" />
+                <StackPanel VerticalAlignment="Center" Spacing="2">
+                    <TextBlock x:Name="AccountNameText" Style="{StaticResource BodyStrongTextBlockStyle}"
+                               HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="MembershipText" Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <PersonPicture x:Name="AccountAvatar" Width="40" Height="40" DisplayName="" />
+            </StackPanel>
+        </Grid>
+
+        <ContentControl x:Name="ViewContent" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Margin="0,16,0,0" />
+
+        <Grid x:Name="PanelTemplates" Visibility="Collapsed">
+            <Grid x:Name="FindRoomsPanel" RowSpacing="16">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- 查询卡片：用 Border 实现，无标题栏，圆角 8px -->
+                <Border x:Name="QueryCard" Padding="16" CornerRadius="8"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                        HorizontalAlignment="Stretch">
+                    <Grid x:Name="FormGrid" ColumnSpacing="24">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition x:Name="HotelGridColumn" Width="2*" MinWidth="0" />
+                            <ColumnDefinition x:Name="HotelExtraColumn" Width="1.2*" />
+                            <ColumnDefinition x:Name="CheckInColumn" Width="1.2*" />
+                            <ColumnDefinition x:Name="CheckOutColumn" Width="1.2*" />
+                            <ColumnDefinition x:Name="FetchColumn" Width="Auto" />
+                            <ColumnDefinition x:Name="MonitorColumn" Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <StackPanel x:Name="HotelIdPanel" Spacing="8">
+                            <TextBlock x:Name="HotelIdLabel" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.4*" />
+                                    <ColumnDefinition Width="1*" />
+                                </Grid.ColumnDefinitions>
+                                <!-- 左侧：酒店名称搜索，选中后自动填入右侧酒店 ID -->
+                                <AutoSuggestBox x:Name="HotelSearchBox" Grid.Column="0"
+                                                TextChanged="HotelSearchBox_TextChanged"
+                                                SuggestionChosen="HotelSearchBox_SuggestionChosen"
+                                                QueryIcon="Find" TextMemberPath="Name" DisplayMemberPath="Name"
+                                                UpdateTextOnSelect="True" />
+                                <TextBox x:Name="HotelIdBox" Grid.Column="1" MaxLength="20" TextChanged="HotelIdBox_TextChanged" />
+                            </Grid>
+                        </StackPanel>
+
+                        <StackPanel x:Name="CheckInPanel" Grid.Column="2" Spacing="8">
+                            <TextBlock x:Name="CheckInLabel" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <CalendarDatePicker x:Name="CheckInPicker" HorizontalAlignment="Stretch" MinWidth="0"
+                                                DateChanged="CheckInPicker_DateChanged" />
+                        </StackPanel>
+
+                        <StackPanel x:Name="CheckOutPanel" Grid.Column="3" Spacing="8">
+                            <TextBlock x:Name="CheckOutLabel" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <CalendarDatePicker x:Name="CheckOutPicker" HorizontalAlignment="Stretch" MinWidth="0" />
+                        </StackPanel>
+
+                        <!-- 获取数据 + 开启监控 合并为一组：相邻按钮共享边框与圆角，视觉上是一整条分段按钮 -->
+                        <dev:ElementGroup x:Name="ActionGroup" Grid.Column="5" VerticalAlignment="Bottom"
+                                          HorizontalAlignment="Stretch">
+                            <Button x:Name="FetchButton" HorizontalAlignment="Stretch" Click="FetchButton_Click" />
+                            <ToggleButton x:Name="MonitorToggle" HorizontalAlignment="Stretch" Click="MonitorToggle_Click" />
+                        </dev:ElementGroup>
+                    </Grid>
+                </Border>
+
+                <TextBlock x:Name="StatusText" Grid.Row="1" Style="{StaticResource BodyTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+
+                <!-- 两列用两个 StackLayout 的 ItemsRepeater 并排实现：StackLayout 支持高度可变（展开/收起价格方案），
+                     不会像 UniformGridLayout 那样要求等高，也就不会出现空白或必须滚动才刷新。 -->
+                <Grid Grid.Row="2">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                    <Grid x:Name="RoomCardsHost" ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition x:Name="CardsRightColumn" Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <!-- 用 ItemsControl（无虚拟化）而不是 ItemsRepeater：展开/收起卡片只改变高度，不会重建已有项，避免整页刷新 -->
+                        <ItemsControl x:Name="RoomCardsLeft" HorizontalAlignment="Stretch"
+                                      ItemTemplate="{StaticResource RoomCardTemplate}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Spacing="16" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                        <ItemsControl x:Name="RoomCardsRight" Grid.Column="1" HorizontalAlignment="Stretch"
+                                      ItemTemplate="{StaticResource RoomCardTemplate}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Spacing="16" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                    </Grid>
+                    </ScrollViewer>
+
+                    <!-- 未查询时的占位：图标 + 提示文字 -->
+                    <StackPanel x:Name="RoomEmptyState" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Spacing="12" MaxWidth="440" IsHitTestVisible="False">
+                        <FontIcon Glyph="&#xE721;" FontSize="48"
+                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                  HorizontalAlignment="Center" />
+                        <TextBlock x:Name="RoomEmptyText" Style="{StaticResource BodyTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   TextWrapping="Wrap" TextAlignment="Center" />
+                    </StackPanel>
+
+                    <!-- 获取数据中：进度环 -->
+                    <StackPanel x:Name="RoomLoadingState" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Spacing="16" Visibility="Collapsed" IsHitTestVisible="False">
+                        <ProgressRing x:Name="RoomLoadingRing" Width="48" Height="48" IsActive="False"
+                                      HorizontalAlignment="Center" />
+                        <TextBlock x:Name="RoomLoadingText" Style="{StaticResource BodyTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   TextWrapping="Wrap" TextAlignment="Center" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
+
+            <Grid x:Name="MonitoringPanel" Visibility="Collapsed" ColumnSpacing="16" RowSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition x:Name="MonitorSettingsColumn" Width="320" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <dev:Card x:Name="WatchListCard" Title="价格监控" Padding="8" HorizontalAlignment="Stretch" Grid.Column="0" MaxHeight="240">
+                    <!-- 右上角：移除当前选中的房型 -->
+                    <dev:Card.TitleContent>
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,10,0">
+                            <TextBlock x:Name="RefreshCountdownText" VerticalAlignment="Center"
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <Button x:Name="ClearWatchedRoomDataButton" Click="ClearWatchedRoomData_Click" />
+                            <Button x:Name="RemoveWatchedRoomButton" Click="RemoveWatchedRoom_Click" />
+                        </StackPanel>
+                    </dev:Card.TitleContent>
+                    <Grid>
+                        <ListView x:Name="WatchedRoomsList" SelectionChanged="WatchedRoomsList_SelectionChanged"
+                                  SelectionMode="Single" IsItemClickEnabled="False" />
+                        <TextBlock x:Name="WatchListEmptyText" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Style="{StaticResource BodyTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   TextWrapping="Wrap" TextAlignment="Center" Margin="16" IsHitTestVisible="False" />
+                    </Grid>
+                </dev:Card>
+
+                <Border x:Name="MonitorPreview" Grid.Column="0" Grid.Row="1"
+                        Background="Transparent"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8"
+                        MinHeight="320">
+                    <Grid>
+                        <local:PriceHistoryChart x:Name="RoomPriceChart" Visibility="Collapsed" />
+                        <StackPanel x:Name="MonitorEmptyState" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                    Spacing="12">
+                            <FontIcon Glyph="&#xE91B;" FontSize="48"
+                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+                            <TextBlock x:Name="MonitorEmptyText" Style="{StaticResource BodyTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                       TextAlignment="Center" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- 监控设置：从设置页移过来的间隔 / 随机抖动 + 开关监控 -->
+                <StackPanel x:Name="MonitorSettingsPanel" Grid.Column="1" Grid.RowSpan="2" Spacing="2"
+                            VerticalAlignment="Top">
+                    <dev:SettingsCard x:Name="ExpectedPriceCard" Header="预期价格">
+                        <dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8C7;" /></dev:SettingsCard.HeaderIcon>
+                        <NumberBox x:Name="ExpectedPriceBox" Width="120" Minimum="0" SmallChange="10"
+                                   SpinButtonPlacementMode="Compact" ValueChanged="ExpectedPriceBox_ValueChanged" />
+                    </dev:SettingsCard>
+                    <dev:SettingsCard x:Name="PushSettingsCard" Header="推送设置" IsClickEnabled="True"
+                                      Click="PushSettingsCard_Click">
+                        <dev:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE724;" />
+                        </dev:SettingsCard.HeaderIcon>
+                    </dev:SettingsCard>
+
+                    <dev:SettingsCard x:Name="IntervalCard" Header="检测间隔">
+                        <dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xEB44;" /></dev:SettingsCard.HeaderIcon>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <!-- 单位为分钟，支持两位小数（例如 10 / 0.5 / 2.25）。 -->
+                            <TextBox x:Name="IntervalBox" Width="80" Text="10" InputScope="Number"
+                                     TextChanged="IntervalBox_TextChanged" LostFocus="IntervalBox_LostFocus" />
+                            <TextBlock x:Name="IntervalUnitText" VerticalAlignment="Center"
+                                       Style="{StaticResource BodyTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="分钟" />
+                        </StackPanel>
+                    </dev:SettingsCard>
+                    <dev:SettingsCard x:Name="JitterCard" Header="随机检测间隔">
+                        <dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE916;" /></dev:SettingsCard.HeaderIcon>
+                        <ToggleSwitch x:Name="JitterToggle" IsOn="True" Toggled="JitterToggle_Toggled" />
+                    </dev:SettingsCard>
+                    <dev:SettingsCard x:Name="MonitorSwitchCard" Header="监控">
+                        <dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE768;" /></dev:SettingsCard.HeaderIcon>
+                        <ToggleButton x:Name="MonitorCardToggle" Click="MonitorCardToggle_Click" />
+                    </dev:SettingsCard>
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Grid>
+</Page>
+
+
+
+
+
+
+
+
+
+
+
+
+

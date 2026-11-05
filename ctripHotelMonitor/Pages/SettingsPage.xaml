@@ -1,0 +1,21 @@
+<Page x:Class="ctripHotelMonitor.Pages.SettingsPage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:dev="using:DevWinUI">
+ <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+  <StackPanel Margin="36" Spacing="0">
+   <TextBlock x:Name="SettingsTitleText" x:Uid="SettingsTitle" Style="{StaticResource TitleTextBlockStyle}" />
+   <TextBlock x:Name="AppearanceHeadingText" x:Uid="AppearanceHeading" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,0" />
+   <dev:SettingsCard x:Name="ThemeCard" Margin="0,8,0,0"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE790;" /></dev:SettingsCard.HeaderIcon>
+    <ComboBox x:Name="ThemeComboBox" Width="190" SelectionChanged="ThemeComboBox_SelectionChanged"><ComboBoxItem x:Uid="ThemeSystem" Tag="Default"/><ComboBoxItem x:Uid="ThemeLight" Tag="Light"/><ComboBoxItem x:Uid="ThemeDark" Tag="Dark"/></ComboBox>
+   </dev:SettingsCard>
+   <dev:SettingsCard x:Name="LanguageCard" Margin="0,2,0,0"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE774;" /></dev:SettingsCard.HeaderIcon>
+    <ComboBox x:Name="LanguageComboBox" Width="190" SelectionChanged="LanguageComboBox_SelectionChanged"><ComboBoxItem x:Uid="LanguageEnglish" Tag="en-US"/><ComboBoxItem x:Uid="LanguageChinese" Tag="zh-CN"/></ComboBox>
+   </dev:SettingsCard>
+   <dev:SettingsCard x:Name="ChartAnimationCard" Margin="0,2,0,0"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE9D9;" /></dev:SettingsCard.HeaderIcon><ToggleSwitch x:Name="ChartAnimationToggle" Toggled="ChartAnimationToggle_Toggled" /></dev:SettingsCard>
+   <TextBlock x:Name="HistoryHeadingText" x:Uid="HistoryHeading" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,0" />
+   <dev:SettingsCard x:Name="HistoryToggleCard" Margin="0,8,0,0"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE81C;" /></dev:SettingsCard.HeaderIcon><ToggleSwitch x:Name="HistoryToggle" IsOn="False" Toggled="HistoryToggle_Toggled" /></dev:SettingsCard>
+   <dev:SettingsCard x:Name="ClearHistoryCard" Margin="0,2,0,0"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xEA99;" /></dev:SettingsCard.HeaderIcon><Button x:Name="ClearHistoryButton" Width="100" Click="ClearHistoryButton_Click" /></dev:SettingsCard>
+   <dev:SettingsCard x:Name="ExportHistoryCard" Margin="0,2,0,12"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xEDE1;" /></dev:SettingsCard.HeaderIcon><Button x:Name="ExportHistoryButton" Width="100" Click="ExportHistoryButton_Click" /></dev:SettingsCard>
+   <TextBlock x:Name="SecurityHeadingText" x:Uid="SecurityHeading" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,0" />
+   <dev:SettingsCard x:Name="CookieEncryptionCard" Margin="0,8,0,12"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE72E;" /></dev:SettingsCard.HeaderIcon><ToggleSwitch x:Name="EncryptCookiesToggle" Toggled="EncryptCookiesToggle_Toggled" /></dev:SettingsCard>  </StackPanel>
+ </ScrollViewer>
+</Page>
+

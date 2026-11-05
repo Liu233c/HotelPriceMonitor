@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "ctripHotelMonitor (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "ctripHotelMonitor (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}
