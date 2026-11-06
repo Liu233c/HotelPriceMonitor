@@ -74,12 +74,7 @@ public sealed partial class MainWindow : Window
         });
 
         RootGrid.ActualThemeChanged += (_, _) => UpdateTitleBarButtonColors();
-        // 窗口最小时长这样：约为设计稿的最小尺寸；再窄就自动折叠导航栏。
-        if (TryGetAppWindow() is AppWindow window && window.Presenter is OverlappedPresenter presenter)
-        {
-            presenter.PreferredMinimumWidth = 1269;
-            presenter.PreferredMinimumHeight = 1408;
-        }
+        ApplyMinimumWindowSize();
 
         NavView.SizeChanged += (_, e) =>
         {
@@ -90,7 +85,12 @@ public sealed partial class MainWindow : Window
                 ? NavigationViewPaneDisplayMode.LeftCompact
                 : NavigationViewPaneDisplayMode.Left;
             NavView.IsPaneOpen = !compact;
+            UpdateProfileFooterLayout();
         };
+
+        // 紧凑栏里点汉堡按钮会把导航栏重新展开，此时头像要恢复成展开态。
+        NavView.PaneOpened += (_, _) => UpdateProfileFooterLayout();
+        NavView.PaneClosed += (_, _) => UpdateProfileFooterLayout();
 
 
         NavFrame.Navigate(typeof(PriceMonitorPage));
@@ -111,6 +111,19 @@ public sealed partial class MainWindow : Window
                 _ = StartOnboardingAsync();
         };
         _ = LoadFooterProfileAsync();
+    }
+
+    /// <summary>
+    /// 导航栏折叠时只保留头像并居中显示；展开时显示昵称，头像用 -2 边距对准菜单图标。
+    /// 紧凑条目的内容区左边距是 8，20 宽的头像再补 2 正好在 40 宽的条目里居中。
+    /// </summary>
+    private void UpdateProfileFooterLayout()
+    {
+        bool collapsed = NavView.PaneDisplayMode == NavigationViewPaneDisplayMode.LeftCompact
+                         && !NavView.IsPaneOpen;
+
+        FooterNicknameText.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        FooterAvatar.Margin = collapsed ? new Thickness(2, 0, 0, 0) : new Thickness(-2, 0, 0, 0);
     }
 
     private static Type? GetPageType(NavigationViewItem item) => item.Tag?.ToString() switch
@@ -696,6 +709,28 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// 窗口允许缩到的最小尺寸（物理像素），与保存/恢复窗口大小用的下限一致。
+    /// 再窄就折叠导航栏，页面内容自己滚动。
+    /// </summary>
+    private const int MinimumWindowWidth = 800;
+    private const int MinimumWindowHeight = 600;
+
+    /// <summary>
+    /// 设置窗口最小尺寸。最小值不能超过当前显示器的工作区，否则窗口会永远比屏幕大：
+    /// 例如 1440p 屏幕工作区约 1400px，而之前按设计稿写死的最小高度是 1408px，
+    /// 结果窗口溢出屏幕底边，并且拖边框也无法再缩小。
+    /// </summary>
+    private void ApplyMinimumWindowSize()
+    {
+        AppWindow? appWindow = TryGetAppWindow();
+        if (appWindow?.Presenter is not OverlappedPresenter presenter) return;
+
+        RectInt32 workArea = DisplayArea.GetFromWindowId(appWindow.Id, DisplayAreaFallback.Primary).WorkArea;
+        presenter.PreferredMinimumWidth = Math.Min(MinimumWindowWidth, workArea.Width);
+        presenter.PreferredMinimumHeight = Math.Min(MinimumWindowHeight, workArea.Height);
+    }
+
     /// <summary>按上次关闭时的大小恢复窗口，并夹到当前显示器工作区内，最后居中。</summary>
     private void RestoreWindowSize()
     {
@@ -704,8 +739,10 @@ public sealed partial class MainWindow : Window
         if (appWindow is null) return;
 
         RectInt32 workArea = DisplayArea.GetFromWindowId(appWindow.Id, DisplayAreaFallback.Primary).WorkArea;
-        int width = Math.Clamp(AppSettings.WindowWidth, 800, workArea.Width);
-        int height = Math.Clamp(AppSettings.WindowHeight, 600, workArea.Height);
+        // AppSettings 里的尺寸已经夹在 [600, 10000]，这里再夹到工作区，
+        // 避免工作区比最小尺寸还小时 Math.Clamp 的 min > max 异常。
+        int width = Math.Min(workArea.Width, Math.Max(MinimumWindowWidth, AppSettings.WindowWidth));
+        int height = Math.Min(workArea.Height, Math.Max(MinimumWindowHeight, AppSettings.WindowHeight));
 
         // 用 Win32 外框尺寸，保证“关多大、开多大”。
         SetWindowPos(
