@@ -591,4 +591,17 @@
   <data name="Onboarding.ExpectedPrice.Body" xml:space="preserve"><value>Set the expected price; alerts are pushed when the price drops below it.</value></data>
   <data name="Onboarding.MonitorToggle.Title" xml:space="preserve"><value>Start monitoring</value></data>
   <data name="Onboarding.MonitorToggle.Body" xml:space="preserve"><value>Finally, select "Start monitoring"; prices will be checked automatically at the configured interval.</value></data>
+  <data name="ErrorReport.Title" xml:space="preserve"><value>Unexpected error</value></data>
+  <data name="ErrorReport.Message" xml:space="preserve"><value>The app hit an unexpected error but kept running. Please report it on GitHub with the full, unredacted log below; "Report on GitHub" copies the log for you.</value></data>
+  <data name="ErrorReport.PreviousCrashMessage" xml:space="preserve"><value>The app exited after an unhandled error last time. Please report it on GitHub with the full, unredacted log below; "Report on GitHub" copies the log for you.</value></data>
+  <data name="ErrorReport.Send" xml:space="preserve"><value>Report on GitHub</value></data>
+  <data name="ErrorReport.Copy" xml:space="preserve"><value>Copy log</value></data>
+  <data name="ErrorReport.Copied" xml:space="preserve"><value>Log copied to clipboard</value></data>
+  <data name="ErrorReport.CopyFailed" xml:space="preserve"><value>Copy failed; select the text above manually</value></data>
+  <data name="ErrorReport.Close" xml:space="preserve"><value>Close</value></data>
+  <data name="ErrorReport.OpenLogFolder" xml:space="preserve"><value>Open log folder</value></data>
+  <data name="DiagnosticsHeading.Text" xml:space="preserve"><value>Diagnostics</value></data>
+  <data name="TestErrorCard.Header" xml:space="preserve"><value>Test error alert</value></data>
+  <data name="TestErrorCard.Description" xml:space="preserve"><value>Deliberately throw an unhandled error to check the full log and GitHub report dialog</value></data>
+  <data name="TestErrorButton.Content" xml:space="preserve"><value>Test alert</value></data>
 </root>

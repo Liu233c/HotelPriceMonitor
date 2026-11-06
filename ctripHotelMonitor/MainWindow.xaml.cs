@@ -758,6 +758,8 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private void ShutdownApplication()
     {
+        Logger.Info("Application shutting down.");
+
         _ = Task.Run(async () =>
         {
             await Task.Delay(TimeSpan.FromSeconds(3)).ConfigureAwait(false);

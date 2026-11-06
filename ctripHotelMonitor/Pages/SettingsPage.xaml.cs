@@ -57,6 +57,10 @@ public sealed partial class SettingsPage : Page, ILocalizedPage
         CookieEncryptionCard.Description = AppLanguage.Get("CookieEncryptionCard.Description");
         EncryptCookiesToggle.OnContent = AppLanguage.Get("CookieEncryption.OnContent");
         EncryptCookiesToggle.OffContent = AppLanguage.Get("CookieEncryption.OffContent");
+        DiagnosticsHeadingText.Text = AppLanguage.Get("DiagnosticsHeading.Text");
+        TestErrorCard.Header = AppLanguage.Get("TestErrorCard.Header");
+        TestErrorCard.Description = AppLanguage.Get("TestErrorCard.Description");
+        TestErrorButton.Content = AppLanguage.Get("TestErrorButton.Content");
         UiHelpers.SetComboItemText(ThemeComboBox, "Default", "ThemeSystem.Content");
         UiHelpers.SetComboItemText(ThemeComboBox, "Light", "ThemeLight.Content");
         UiHelpers.SetComboItemText(ThemeComboBox, "Dark", "ThemeDark.Content");
@@ -70,6 +74,15 @@ public sealed partial class SettingsPage : Page, ILocalizedPage
     {
         if (_isLoading) return;
         AppSettings.SaveChartAnimation(ChartAnimationToggle.IsOn);
+    }
+
+    /// <summary>
+    /// 测试按钮：故意抛出未捕获异常，完整走一遍全局错误处理（日志 → 弹窗 → 复制/GitHub 上报）。
+    /// </summary>
+    private void TestErrorButton_Click(object sender, RoutedEventArgs e)
+    {
+        throw new InvalidOperationException(
+            "Simulated unexpected error: test button on the Settings page (this error is intentional).");
     }
 
     private async void ClearHistoryButton_Click(object sender, RoutedEventArgs e)

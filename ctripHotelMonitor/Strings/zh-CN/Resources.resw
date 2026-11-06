@@ -690,4 +690,43 @@
   <data name="Onboarding.MonitorToggle.Body" xml:space="preserve">
     <value>最后点击“开启监控”，应用会按检测间隔自动查询价格。</value>
   </data>
+  <data name="ErrorReport.Title" xml:space="preserve">
+    <value>出现意外错误</value>
+  </data>
+  <data name="ErrorReport.Message" xml:space="preserve">
+    <value>程序遇到了意外错误，但已尝试继续运行。请在 GitHub 上提交问题，并附上下方未脱敏的完整日志；点击“前往 GitHub 报告”会自动复制日志。</value>
+  </data>
+  <data name="ErrorReport.PreviousCrashMessage" xml:space="preserve">
+    <value>上次运行时发生了未处理的错误并已退出。请在 GitHub 上提交问题，并附上下方未脱敏的完整日志；点击“前往 GitHub 报告”会自动复制日志。</value>
+  </data>
+  <data name="ErrorReport.Send" xml:space="preserve">
+    <value>前往 GitHub 报告</value>
+  </data>
+  <data name="ErrorReport.Copy" xml:space="preserve">
+    <value>复制日志</value>
+  </data>
+  <data name="ErrorReport.Copied" xml:space="preserve">
+    <value>日志已复制到剪贴板</value>
+  </data>
+  <data name="ErrorReport.CopyFailed" xml:space="preserve">
+    <value>复制失败，请手动选择上方文本</value>
+  </data>
+  <data name="ErrorReport.Close" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="ErrorReport.OpenLogFolder" xml:space="preserve">
+    <value>打开日志文件夹</value>
+  </data>
+  <data name="DiagnosticsHeading.Text" xml:space="preserve">
+    <value>诊断</value>
+  </data>
+  <data name="TestErrorCard.Header" xml:space="preserve">
+    <value>测试错误提醒</value>
+  </data>
+  <data name="TestErrorCard.Description" xml:space="preserve">
+    <value>故意抛出一个未处理的错误，检查完整日志与 GitHub 上报弹窗</value>
+  </data>
+  <data name="TestErrorButton.Content" xml:space="preserve">
+    <value>测试提醒</value>
+  </data>
 </root>

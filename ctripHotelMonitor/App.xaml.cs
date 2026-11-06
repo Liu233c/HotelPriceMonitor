@@ -34,6 +34,9 @@ namespace ctripHotelMonitor
         /// </summary>
         public App()
         {
+            // 尽早接管未处理异常：记录完整日志并弹窗提示用户到 GitHub 上报。
+            ErrorReporter.Install(this);
+
             CtripSession.Load();
 
 
@@ -52,6 +55,10 @@ namespace ctripHotelMonitor
 
             // 先让窗口显出来，再做激活参数检查，缩短可交互时间。
             _window.Activate();
+            Logger.Info("Main window launched.");
+
+            // 上次运行因后台线程未处理异常而结束时，窗口就绪后提示用户上报。
+            ErrorReporter.ReportPendingCrashWhenReady();
 
             // 与示例一致：检查是否由通知点击启动，并据此处理激活参数。
             AppInstance currentInstance = AppInstance.GetCurrent();

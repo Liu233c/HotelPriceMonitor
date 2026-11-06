@@ -802,7 +802,7 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         }
         catch (Exception ex)
         {
-                System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mon.log"), "ERR " + ex.Message + Environment.NewLine);
+            Logger.Error("Price monitor refresh failed", ex);
         }
         finally
         {

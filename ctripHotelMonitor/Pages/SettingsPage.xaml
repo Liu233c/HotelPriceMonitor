@@ -15,7 +15,9 @@
    <dev:SettingsCard x:Name="ClearHistoryCard" Margin="0,2,0,0"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xEA99;" /></dev:SettingsCard.HeaderIcon><Button x:Name="ClearHistoryButton" Width="100" Click="ClearHistoryButton_Click" /></dev:SettingsCard>
    <dev:SettingsCard x:Name="ExportHistoryCard" Margin="0,2,0,12"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xEDE1;" /></dev:SettingsCard.HeaderIcon><Button x:Name="ExportHistoryButton" Width="100" Click="ExportHistoryButton_Click" /></dev:SettingsCard>
    <TextBlock x:Name="SecurityHeadingText" x:Uid="SecurityHeading" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,0" />
-   <dev:SettingsCard x:Name="CookieEncryptionCard" Margin="0,8,0,12"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE72E;" /></dev:SettingsCard.HeaderIcon><ToggleSwitch x:Name="EncryptCookiesToggle" Toggled="EncryptCookiesToggle_Toggled" /></dev:SettingsCard>  </StackPanel>
+   <dev:SettingsCard x:Name="CookieEncryptionCard" Margin="0,8,0,12"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE72E;" /></dev:SettingsCard.HeaderIcon><ToggleSwitch x:Name="EncryptCookiesToggle" Toggled="EncryptCookiesToggle_Toggled" /></dev:SettingsCard>
+   <TextBlock x:Name="DiagnosticsHeadingText" x:Uid="DiagnosticsHeading" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,0" />
+   <dev:SettingsCard x:Name="TestErrorCard" Margin="0,8,0,12"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7BA;" /></dev:SettingsCard.HeaderIcon><Button x:Name="TestErrorButton" Width="120" Click="TestErrorButton_Click" /></dev:SettingsCard>  </StackPanel>
  </ScrollViewer>
 </Page>
 
