@@ -187,7 +187,7 @@
     <value>关闭</value>
   </data>
   <data name="HistoryToggle.OnContent" xml:space="preserve">
-    <value>启用</value>
+    <value>开启</value>
   </data>
   <data name="IntervalCard.Description" xml:space="preserve">
     <value>设置检测间隔（分钟），支持两位小数</value>
@@ -199,7 +199,7 @@
     <value>导出</value>
   </data>
   <data name="HistoryToggleCard.Header" xml:space="preserve">
-    <value>启用记录</value>
+    <value>开启记录</value>
   </data>
   <data name="IntervalCard.Header" xml:space="preserve">
     <value>检测间隔</value>
@@ -454,7 +454,7 @@
     <value>选择文件</value>
   </data>
   <data name="PushEnabled" xml:space="preserve">
-    <value>启用</value>
+    <value>开启</value>
   </data>
   <data name="PushDisabled" xml:space="preserve">
     <value>关闭</value>
