@@ -5,7 +5,7 @@
 <h1 align="center">携程酒店价格监控</h1>
 
 <p align="center">
-  Windows 桌面端的酒店房型价格查询、价格曲线、降价历史与价格提醒工具
+  Windows 桌面端的携程酒店价格查询、降价历史与价格提醒工具
 </p>
 
 <p align="center">
