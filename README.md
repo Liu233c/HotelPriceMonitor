@@ -206,27 +206,6 @@ msbuild .\ctripHotelMonitor\ctripHotelMonitor.csproj `
 - `ReleaseSelfContained.pubxml`：Windows App SDK 自包含，体积较大，无需预装运行时
 - `ReleaseFrameworkDependent.pubxml`：依赖系统安装的 Windows App Runtime，体积较小
 
-## 打包 MSIX
-
-项目支持 Single-project MSIX，打包开关为 `PackageBuild=true`：
-
-```powershell
-msbuild .\ctripHotelMonitor\ctripHotelMonitor.csproj `
-  /p:Configuration=Release /p:Platform=x64 /p:PackageBuild=true
-```
-
-产物：
-
-```
-ctripHotelMonitor\AppPackages\ctripHotelMonitor_<version>_x64.msixupload
-```
-
-发布到 Microsoft Store 前，需要：
-
-1. 在 Partner Center 创建应用，复制「包名称 / 发布者」
-2. 修改 [Package.appxmanifest](ctripHotelMonitor/Package.appxmanifest) 的 `Identity Name` 与 `Publisher`
-3. 在提交的「Submission options → Restricted capabilities」中说明 `runFullTrust` 的用途
-4. 上传 `.msixupload`
 
 ## 项目结构
 
