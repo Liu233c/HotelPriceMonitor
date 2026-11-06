@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>携程酒店价格监控 - ctripHotelMonitor</title>
+  <meta name="description" content="携程酒店价格监控：Windows 桌面端酒店房型价格查询、价格历史与降价提醒工具。">
+  <style>
+    :root { color-scheme: light dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+      color: #1b1b1f;
+      background: linear-gradient(160deg, #eef4fb 0%, #f7f8fa 55%, #eef0f4 100%);
+    }
+    .card {
+      width: 100%;
+      max-width: 680px;
+      padding: 48px 52px;
+      background: #fff;
+      border-radius: 18px;
+      box-shadow: 0 12px 40px rgba(20, 40, 80, .10);
+      text-align: center;
+    }
+    h1 { font-size: 2rem; margin: 0 0 12px; }
+    .tagline { margin: 0 0 28px; color: #5b606b; font-size: 1.02rem; line-height: 1.8; }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin: 28px 0 8px; }
+    .btn {
+      display: inline-block;
+      padding: 12px 24px;
+      border-radius: 10px;
+      font-size: .98rem;
+      text-decoration: none;
+      transition: transform .15s ease, box-shadow .15s ease;
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .primary { background: #146cce; color: #fff; box-shadow: 0 4px 14px rgba(20, 108, 206, .25); }
+    .secondary { background: #eef2f7; color: #1b1b1f; }
+    .meta { margin-top: 30px; color: #8a8f99; font-size: .86rem; }
+    @media (max-width: 560px) { .card { padding: 34px 24px; } h1 { font-size: 1.6rem; } }
+    @media (prefers-color-scheme: dark) {
+      body { color: #e6e7ea; background: linear-gradient(160deg, #0e1520 0%, #0f1013 55%, #14161b 100%); }
+      .card { background: #181a1f; box-shadow: 0 12px 40px rgba(0, 0, 0, .45); }
+      .tagline { color: #a5abb6; }
+      .secondary { background: #242831; color: #e6e7ea; }
+      .meta { color: #7f8590; }
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>携程酒店价格监控</h1>
+    <p class="tagline">
+      Windows 桌面工具：按设置的间隔查询携程酒店房型价格，记录价格历史与降价记录，<br>
+      并在价格低于预期时通过 Windows 通知或 Gotify 提醒你。
+    </p>
+
+    <div class="actions">
+      <a class="btn primary" href="./privacy.html">隐私政策</a>
+      <a class="btn secondary" href="https://github.com/Liu233c/ctripHotelMonitor">GitHub 仓库</a>
+      <a class="btn secondary" href="https://github.com/Liu233c/ctripHotelMonitor/releases">下载 / Releases</a>
+    </div>
+
+    <p class="meta">本地运行 · 不上传账号与价格数据 · 与携程官方无关</p>
+  </main>
+</body>
+</html>
