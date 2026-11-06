@@ -8,7 +8,7 @@
         <DataTemplate x:Key="RoomCardTemplate" x:DataType="local:RoomGroupItem">
             <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1" CornerRadius="8"
+                    BorderThickness="1" CornerRadius="8,8,0,0"
                     HorizontalAlignment="Stretch" VerticalAlignment="Top">
                 <StackPanel>
                     <Grid Height="188">
@@ -16,8 +16,24 @@
                             <ColumnDefinition Width="1*" />
                             <ColumnDefinition Width="1.25*" />
                         </Grid.ColumnDefinitions>
-                        <Border CornerRadius="8,0,0,0" Background="{ThemeResource CardStrokeColorDefaultBrush}">
-                            <Image Source="{x:Bind Image}" Stretch="UniformToFill" />
+                        <Border Background="{ThemeResource CardStrokeColorDefaultBrush}">
+                            <Grid>
+                                <FlipView ItemsSource="{x:Bind Images}" Background="Transparent"
+                                          BorderThickness="0"
+                                          HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                                    <FlipView.ItemTemplate>
+                                        <DataTemplate>
+                                            <Image Source="{Binding}" Stretch="UniformToFill" />
+                                        </DataTemplate>
+                                    </FlipView.ItemTemplate>
+                                </FlipView>
+                                <!-- 用同色圆角遮罩盖住左上角，保持卡片顶部圆角；底部为直角 -->
+                                <Path Fill="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                      Data="M0,0 L8,0 A8,8 0 0 0 0,8 Z"
+                                      Width="8" Height="8"
+                                      HorizontalAlignment="Left" VerticalAlignment="Top"
+                                      IsHitTestVisible="False" />
+                            </Grid>
                         </Border>
                         <StackPanel Grid.Column="1" Padding="16" Spacing="8" VerticalAlignment="Center">
                             <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}"
@@ -33,14 +49,20 @@
                     <!-- 房型级折叠保留原来的 Expander；每个价格方案内部的细节政策再用 Reasoning 折叠 -->
                     <Expander Header="{x:Bind OfferHeader}" IsExpanded="False"
                               HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                              CornerRadius="0,0,8,8">
+                              CornerRadius="0">
                         <!--
                             价格方案行在 Loaded 里一次性生成（见 OfferHost_Loaded）。
                             不用 ItemsControl：容器要到展开动画过程中才创建，动画会以 0 高度/陈旧高度为目标，
                             出现“先展开一个空白面板再补上内容”的闪烁。
                         -->
                         <StackPanel x:Name="OfferHost" Margin="16,0,16,16" Tag="{x:Bind Offers}"
-                                    Loaded="OfferHost_Loaded" />
+                                    Loaded="OfferHost_Loaded">
+                            <StackPanel.ChildrenTransitions>
+                                <TransitionCollection>
+                                    <RepositionThemeTransition />
+                                </TransitionCollection>
+                            </StackPanel.ChildrenTransitions>
+                        </StackPanel>
                     </Expander>
                 </StackPanel>
             </Border>
@@ -178,6 +200,11 @@
                         <!-- 用 ItemsControl（无虚拟化）而不是 ItemsRepeater：展开/收起卡片只改变高度，不会重建已有项，避免整页刷新 -->
                         <ItemsControl x:Name="RoomCardsLeft" HorizontalAlignment="Stretch"
                                       ItemTemplate="{StaticResource RoomCardTemplate}">
+                            <ItemsControl.ItemContainerTransitions>
+                                <TransitionCollection>
+                                    <RepositionThemeTransition />
+                                </TransitionCollection>
+                            </ItemsControl.ItemContainerTransitions>
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
                                     <StackPanel Spacing="16" />
@@ -186,6 +213,11 @@
                         </ItemsControl>
                         <ItemsControl x:Name="RoomCardsRight" Grid.Column="1" HorizontalAlignment="Stretch"
                                       ItemTemplate="{StaticResource RoomCardTemplate}">
+                            <ItemsControl.ItemContainerTransitions>
+                                <TransitionCollection>
+                                    <RepositionThemeTransition />
+                                </TransitionCollection>
+                            </ItemsControl.ItemContainerTransitions>
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
                                     <StackPanel Spacing="16" />
