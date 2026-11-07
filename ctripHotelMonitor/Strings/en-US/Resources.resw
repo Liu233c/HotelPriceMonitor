@@ -277,7 +277,7 @@
     <value>Priority ranges from 0 to 10; higher values are more important</value>
   </data>
   <data name="PushTest" xml:space="preserve">
-    <value>Test push</value>
+    <value>Test Gotify push</value>
   </data>
   <data name="PushServerUrl.Header" xml:space="preserve">
     <value>Server URL</value>
@@ -321,12 +321,6 @@
   <data name="Account.ProfileLoading" xml:space="preserve">
     <value>Loading account information…</value>
   </data>
-  <data name="Account.LoadingWebView" xml:space="preserve">
-    <value>Loading account page…</value>
-  </data>
-  <data name="Account.LoggedInHint" xml:space="preserve">
-    <value>Signed in with saved cookies; no need to sign in again</value>
-  </data>
   <data name="Account.ProfileUnavailable" xml:space="preserve">
     <value>Could not read account information. Sign in again from Account management.</value>
   </data>
@@ -341,9 +335,6 @@
   </data>
   <data name="Account.NotSignedIn" xml:space="preserve">
     <value>Not signed in to Ctrip</value>
-  </data>
-  <data name="Account.NameNotSet" xml:space="preserve">
-    <value>No username set</value>
   </data>
   <data name="Account.MembershipUnknown" xml:space="preserve">
     <value>Membership level appears after sign-in</value>
@@ -408,9 +399,6 @@
   <data name="Price.EmptyState" xml:space="preserve">
     <value>Enter a hotel ID and dates to find room types and prices. If dates are blank, the search defaults to one night starting today.</value>
   </data>
-  <data name="Price.RoomLoading" xml:space="preserve">
-    <value>Fetching room data…</value>
-  </data>
   <data name="Price.InvalidHotelId" xml:space="preserve">
     <value>Enter a valid numeric hotel ID.</value>
   </data>
@@ -437,9 +425,6 @@
   </data>
   <data name="Price.OfferOptions" xml:space="preserve">
     <value>Price and benefit options ({0})</value>
-  </data>
-  <data name="Price.PolicyDetails" xml:space="preserve">
-    <value>Policies &amp; benefits</value>
   </data>
   <data name="Price.PriceUnavailable" xml:space="preserve">
     <value>Price unavailable</value>
@@ -527,97 +512,258 @@
   </data>
   <data name="Price.MonitorOff" xml:space="preserve">
     <value>Stop monitoring</value>
-  </data>  <data name="Price.RemoveWatchedRoom" xml:space="preserve">
+  </data>
+  <data name="Price.RemoveWatchedRoom" xml:space="preserve">
     <value>Remove</value>
-  </data>  <data name="Price.ChartEmpty" xml:space="preserve">
+  </data>
+  <data name="Price.ChartEmpty" xml:space="preserve">
     <value>No history yet. Turn on monitoring to record prices.</value>
-  </data>  <data name="Price.ChartPriceAxis" xml:space="preserve">
+  </data>
+  <data name="Price.ChartPriceAxis" xml:space="preserve">
     <value>Price</value>
-  </data>  <data name="Price.ChartTimeAxis" xml:space="preserve">
+  </data>
+  <data name="Price.ChartTimeAxis" xml:space="preserve">
     <value>Queried at</value>
-  </data>  <data name="Price.NextRefresh" xml:space="preserve">
+  </data>
+  <data name="Price.NextRefresh" xml:space="preserve">
     <value>Next refresh {0}</value>
-  </data>  <data name="Price.ClearWatchedRoomData" xml:space="preserve">
+  </data>
+  <data name="Price.ClearWatchedRoomData" xml:space="preserve">
     <value>Clear data</value>
-  </data>  <data name="Price.MonitorSwitchHeader" xml:space="preserve">
+  </data>
+  <data name="Price.MonitorSwitchHeader" xml:space="preserve">
     <value>Monitoring</value>
-  </data>  <data name="Price.MonitorSwitchDescription" xml:space="preserve">
+  </data>
+  <data name="Price.MonitorSwitchDescription" xml:space="preserve">
     <value>Automatically query prices of added rooms at the configured interval</value>
-  </data>  <data name="Price.ExpectedPriceHeader" xml:space="preserve">
+  </data>
+  <data name="Price.ExpectedPriceHeader" xml:space="preserve">
     <value>Expected price</value>
-  </data>  <data name="Price.ExpectedPriceDescription" xml:space="preserve">
+  </data>
+  <data name="Price.ExpectedPriceDescription" xml:space="preserve">
     <value>Alerts when the price drops below; defaults to current price minus 10</value>
-  </data>  <data name="Price.PushSettingsHeader" xml:space="preserve">
+  </data>
+  <data name="Price.PushSettingsHeader" xml:space="preserve">
     <value>Push settings</value>
-  </data>  <data name="Price.PushSettingsDescription" xml:space="preserve">
+  </data>
+  <data name="Price.PushSettingsDescription" xml:space="preserve">
     <value>Configure Gotify, system notifications and sounds</value>
-  </data>  <data name="ClearHistoryConfirm" xml:space="preserve">
+  </data>
+  <data name="ClearHistoryConfirm" xml:space="preserve">
     <value>Clear all saved price history? This cannot be undone.</value>
-  </data>  <data name="ChartAnimationCard.Description" xml:space="preserve"><value>Transition animation for the price chart when it refreshes</value></data>
-  <data name="ChartAnimation.OnContent" xml:space="preserve"><value>On</value></data>
-  <data name="ChartAnimation.OffContent" xml:space="preserve"><value>Off</value></data>
-  <data name="ChartAnimationCard.Header" xml:space="preserve"><value>Chart animation</value></data>
-  <data name="IntervalCard.Unit" xml:space="preserve"><value>min</value></data>
-  <data name="PushGotifyNotification.Header" xml:space="preserve"><value>Gotify notifications</value></data>
-  <data name="PushGotifyNotification.Description" xml:space="preserve"><value>Push to Gotify when the price drops below the expected price (off by default)</value></data>
-  <data name="Push.AlertTitle" xml:space="preserve"><value>{0} · {1} · now {2}</value></data>
-  <data name="Push.AlertMessage" xml:space="preserve"><value>Hotel: {0}&#10;Room: {1}&#10;Price: {2} (expected {3})&#10;{4}</value></data>
-  <data name="Push.AlertHotelFallback" xml:space="preserve"><value>{0}</value></data>
-  <data name="Tray.Tooltip" xml:space="preserve"><value>Ctrip Hotel Monitor</value></data>
-  <data name="Tray.OpenWindow" xml:space="preserve"><value>Open window</value></data>
-  <data name="Tray.StartMonitoring" xml:space="preserve"><value>Start monitoring</value></data>
-  <data name="Tray.StopMonitoring" xml:space="preserve"><value>Stop monitoring</value></data>
-  <data name="Tray.Notifications" xml:space="preserve"><value>Notifications</value></data>
-  <data name="Tray.WindowsNotifications" xml:space="preserve"><value>Windows notifications</value></data>
-  <data name="Tray.GotifyNotifications" xml:space="preserve"><value>Gotify notifications</value></data>
-  <data name="Tray.Exit" xml:space="preserve"><value>Exit</value></data>
-  <data name="Monitor.StartedTitle" xml:space="preserve"><value>Monitoring started</value></data>
-  <data name="Monitor.StartedMessage" xml:space="preserve"><value>Price checks now run every {0} minutes</value></data>
-  <data name="Monitor.StoppedTitle" xml:space="preserve"><value>Monitoring stopped</value></data>
-  <data name="Monitor.StoppedMessage" xml:space="preserve"><value>Automatic price checks stopped</value></data>
-  <data name="Monitor.NeedRoomsTitle" xml:space="preserve"><value>Cannot start monitoring</value></data>
-  <data name="Monitor.NeedRoomsMessage" xml:space="preserve"><value>Add a room in Find rooms first</value></data>
-  <data name="Account.GoToLogin" xml:space="preserve"><value>Sign in</value></data>
-  <data name="Onboarding.Next" xml:space="preserve"><value>Next</value></data>
-  <data name="Onboarding.Skip" xml:space="preserve"><value>Skip</value></data>
-  <data name="Onboarding.Account.Title" xml:space="preserve"><value>Account management</value></data>
-  <data name="Onboarding.Account.Body" xml:space="preserve"><value>Sign in to your Ctrip account under "Account management". When signed out, a "Sign in" button also appears at the top right.</value></data>
-  <data name="Onboarding.Search.Title" xml:space="preserve"><value>Search hotels</value></data>
-  <data name="Onboarding.Search.Body" xml:space="preserve"><value>Type a hotel name or ID; choosing a suggestion fills in both the name and ID.</value></data>
-  <data name="Onboarding.CheckIn.Title" xml:space="preserve"><value>Check-in date</value></data>
-  <data name="Onboarding.CheckIn.Body" xml:space="preserve"><value>Pick the check-in date here. Leave check-out blank to stay one night.</value></data>
-  <data name="Onboarding.Fetch.Title" xml:space="preserve"><value>Get data</value></data>
-  <data name="Onboarding.Fetch.Body" xml:space="preserve"><value>Select "Get data" to query room types and prices for this hotel.</value></data>
-  <data name="Onboarding.MonitorTab.Title" xml:space="preserve"><value>Price monitoring</value></data>
-  <data name="Onboarding.MonitorTab.Body" xml:space="preserve"><value>After querying, switch to "Price monitoring" to see the price chart of added rooms.</value></data>
-  <data name="Onboarding.ExpectedPrice.Title" xml:space="preserve"><value>Expected price</value></data>
-  <data name="Onboarding.ExpectedPrice.Body" xml:space="preserve"><value>Set the expected price; alerts are pushed when the price drops below it.</value></data>
-  <data name="Onboarding.MonitorToggle.Title" xml:space="preserve"><value>Start monitoring</value></data>
-  <data name="Onboarding.MonitorToggle.Body" xml:space="preserve"><value>Finally, select "Start monitoring"; prices will be checked automatically at the configured interval.</value></data>
-  <data name="ErrorReport.Title" xml:space="preserve"><value>Unexpected error</value></data>
-  <data name="ErrorReport.Message" xml:space="preserve"><value>The app hit an unexpected error but kept running. Please report it on GitHub with the full log below; common secrets are redacted before the log is saved or copied.</value></data>
-  <data name="ErrorReport.PreviousCrashMessage" xml:space="preserve"><value>The app exited after an unhandled error last time. Please report it on GitHub with the full log below; common secrets are redacted before the log is saved or copied.</value></data>
-  <data name="ErrorReport.Send" xml:space="preserve"><value>Report on GitHub</value></data>
-  <data name="ErrorReport.Copy" xml:space="preserve"><value>Copy log</value></data>
-  <data name="ErrorReport.Copied" xml:space="preserve"><value>Log copied to clipboard</value></data>
-  <data name="ErrorReport.CopyFailed" xml:space="preserve"><value>Copy failed; select the text above manually</value></data>
-  <data name="ErrorReport.Close" xml:space="preserve"><value>Close</value></data>
-  <data name="ErrorReport.OpenLogFolder" xml:space="preserve"><value>Open log folder</value></data>
-  <data name="AboutHeading.Text" xml:space="preserve"><value>About</value></data>
-  <data name="PrivacyCard.Header" xml:space="preserve"><value>Privacy policy</value></data>
-  <data name="PrivacyCard.Description" xml:space="preserve"><value>See how sign-in information and local data are handled</value></data>
-  <data name="PrivacyButton.Content" xml:space="preserve"><value>View</value></data>
-  <data name="RepositoryCard.Header" xml:space="preserve"><value>Project repository</value></data>
-  <data name="RepositoryCard.Description" xml:space="preserve"><value>https://github.com/Liu233c/ctripHotelMonitor</value></data>
-  <data name="RepositoryButton.Content" xml:space="preserve"><value>Open</value></data>
-  <data name="Privacy.Title" xml:space="preserve"><value>Privacy policy</value></data>
-  <data name="Privacy.Body" xml:space="preserve"><value>Before first use, please read and agree to the privacy policy. The app stores Ctrip sign-in cookies, monitoring settings and price records only on this device and does not upload them to a developer server.</value></data>
-  <data name="Privacy.Accept" xml:space="preserve"><value>Agree and continue</value></data>
-  <data name="Privacy.Decline" xml:space="preserve"><value>Decline and exit</value></data>
-  <data name="Privacy.Link" xml:space="preserve"><value>Privacy policy</value></data>
-  <data name="TestErrorCard.Header" xml:space="preserve"><value>Test error alert</value></data>
-  <data name="TestErrorCard.Description" xml:space="preserve"><value>Deliberately throw an unhandled error to check the full log and GitHub report dialog</value></data>
-  <data name="TestErrorButton.Content" xml:space="preserve"><value>Test alert</value></data>
+  </data>
+  <data name="ChartAnimationCard.Description" xml:space="preserve">
+    <value>Transition animation for the price chart when it refreshes</value>
+  </data>
+  <data name="ChartAnimation.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="ChartAnimation.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="ChartAnimationCard.Header" xml:space="preserve">
+    <value>Chart animation</value>
+  </data>
+  <data name="Account.NameNotSet" xml:space="preserve">
+    <value>No username set</value>
+  </data>
+  <data name="IntervalCard.Unit" xml:space="preserve">
+    <value>min</value>
+  </data>
+  <data name="PushGotifyNotification.Header" xml:space="preserve">
+    <value>Gotify notifications</value>
+  </data>
+  <data name="PushGotifyNotification.Description" xml:space="preserve">
+    <value>Push to Gotify when the price drops below the expected price (off by default)</value>
+  </data>
+  <data name="Push.AlertTitle" xml:space="preserve">
+    <value>Price alert</value>
+  </data>
+  <data name="Push.AlertMessage" xml:space="preserve">
+    <value>Hotel: {0}
+Room: {1}
+Price: {2} (expected {3})</value>
+  </data>
+  <data name="Push.AlertHotelFallback" xml:space="preserve">
+    <value>{0}</value>
+  </data>
+  <data name="Price.RoomLoading" xml:space="preserve">
+    <value>Fetching room data…</value>
+  </data>
+  <data name="Tray.Tooltip" xml:space="preserve">
+    <value>Ctrip Hotel Monitor</value>
+  </data>
+  <data name="Tray.OpenWindow" xml:space="preserve">
+    <value>Open window</value>
+  </data>
+  <data name="Tray.StartMonitoring" xml:space="preserve">
+    <value>Start monitoring</value>
+  </data>
+  <data name="Tray.StopMonitoring" xml:space="preserve">
+    <value>Stop monitoring</value>
+  </data>
+  <data name="Tray.Exit" xml:space="preserve">
+    <value>Exit</value>
+  </data>
+  <data name="Monitor.StartedTitle" xml:space="preserve">
+    <value>Monitoring started</value>
+  </data>
+  <data name="Monitor.StartedMessage" xml:space="preserve">
+    <value>Price checks now run every {0} minutes</value>
+  </data>
+  <data name="Monitor.StoppedTitle" xml:space="preserve">
+    <value>Monitoring stopped</value>
+  </data>
+  <data name="Monitor.StoppedMessage" xml:space="preserve">
+    <value>Automatic price checks stopped</value>
+  </data>
+  <data name="Monitor.NeedRoomsTitle" xml:space="preserve">
+    <value>Cannot start monitoring</value>
+  </data>
+  <data name="Monitor.NeedRoomsMessage" xml:space="preserve">
+    <value>Add a room in Find rooms first</value>
+  </data>
+  <data name="Tray.Notifications" xml:space="preserve">
+    <value>Notifications</value>
+  </data>
+  <data name="Tray.WindowsNotifications" xml:space="preserve">
+    <value>Windows notifications</value>
+  </data>
+  <data name="Tray.GotifyNotifications" xml:space="preserve">
+    <value>Gotify notifications</value>
+  </data>
+  <data name="Price.PolicyDetails" xml:space="preserve">
+    <value>Policies &amp; benefits</value>
+  </data>
+  <data name="Account.LoadingWebView" xml:space="preserve">
+    <value>Loading account page…</value>
+  </data>
+  <data name="Account.LoggedInHint" xml:space="preserve">
+    <value>Signed in with saved cookies; no need to sign in again</value>
+  </data>
+  <data name="Account.GoToLogin" xml:space="preserve">
+    <value>Sign in</value>
+  </data>
+  <data name="Onboarding.Next" xml:space="preserve">
+    <value>Next</value>
+  </data>
+  <data name="Onboarding.Skip" xml:space="preserve">
+    <value>Skip</value>
+  </data>
+  <data name="Onboarding.Account.Title" xml:space="preserve">
+    <value>Account management</value>
+  </data>
+  <data name="Onboarding.Account.Body" xml:space="preserve">
+    <value>Sign in to your Ctrip account under "Account management". When signed out, a "Sign in" button also appears at the top right.</value>
+  </data>
+  <data name="Onboarding.Search.Title" xml:space="preserve">
+    <value>Search hotels</value>
+  </data>
+  <data name="Onboarding.Search.Body" xml:space="preserve">
+    <value>Type a hotel name or ID; choosing a suggestion fills in both the name and ID.</value>
+  </data>
+  <data name="Onboarding.CheckIn.Title" xml:space="preserve">
+    <value>Check-in date</value>
+  </data>
+  <data name="Onboarding.CheckIn.Body" xml:space="preserve">
+    <value>Pick the check-in date here. Leave check-out blank to stay one night.</value>
+  </data>
+  <data name="Onboarding.Fetch.Title" xml:space="preserve">
+    <value>Get data</value>
+  </data>
+  <data name="Onboarding.Fetch.Body" xml:space="preserve">
+    <value>Select "Get data" to query room types and prices for this hotel.</value>
+  </data>
+  <data name="Onboarding.MonitorTab.Title" xml:space="preserve">
+    <value>Price monitoring</value>
+  </data>
+  <data name="Onboarding.MonitorTab.Body" xml:space="preserve">
+    <value>After querying, switch to "Price monitoring" to see the price chart of added rooms.</value>
+  </data>
+  <data name="Onboarding.ExpectedPrice.Title" xml:space="preserve">
+    <value>Expected price</value>
+  </data>
+  <data name="Onboarding.ExpectedPrice.Body" xml:space="preserve">
+    <value>Set the expected price; alerts are pushed when the price drops below it.</value>
+  </data>
+  <data name="Onboarding.MonitorToggle.Title" xml:space="preserve">
+    <value>Start monitoring</value>
+  </data>
+  <data name="Onboarding.MonitorToggle.Body" xml:space="preserve">
+    <value>Finally, select "Start monitoring"; prices will be checked automatically at the configured interval.</value>
+  </data>
+  <data name="ErrorReport.Title" xml:space="preserve">
+    <value>Unexpected error</value>
+  </data>
+  <data name="ErrorReport.Message" xml:space="preserve">
+    <value>The app hit an unexpected error but kept running. Please report it on GitHub with the full log below; common secrets are redacted before the log is saved or copied.</value>
+  </data>
+  <data name="ErrorReport.PreviousCrashMessage" xml:space="preserve">
+    <value>The app exited after an unhandled error last time. Please report it on GitHub with the full log below; common secrets are redacted before the log is saved or copied.</value>
+  </data>
+  <data name="ErrorReport.Send" xml:space="preserve">
+    <value>Report on GitHub</value>
+  </data>
+  <data name="ErrorReport.Copy" xml:space="preserve">
+    <value>Copy log</value>
+  </data>
+  <data name="ErrorReport.Copied" xml:space="preserve">
+    <value>Log copied to clipboard</value>
+  </data>
+  <data name="ErrorReport.CopyFailed" xml:space="preserve">
+    <value>Copy failed; select the text above manually</value>
+  </data>
+  <data name="ErrorReport.Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="ErrorReport.OpenLogFolder" xml:space="preserve">
+    <value>Open log folder</value>
+  </data>
+  <data name="AboutHeading.Text" xml:space="preserve">
+    <value>About</value>
+  </data>
+  <data name="PrivacyCard.Header" xml:space="preserve">
+    <value>Privacy policy</value>
+  </data>
+  <data name="PrivacyCard.Description" xml:space="preserve">
+    <value>See how sign-in information and local data are handled</value>
+  </data>
+  <data name="PrivacyButton.Content" xml:space="preserve">
+    <value>View</value>
+  </data>
+  <data name="RepositoryCard.Header" xml:space="preserve">
+    <value>Project repository</value>
+  </data>
+  <data name="RepositoryCard.Description" xml:space="preserve">
+    <value>https://github.com/Liu233c/ctripHotelMonitor</value>
+  </data>
+  <data name="RepositoryButton.Content" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="Privacy.Title" xml:space="preserve">
+    <value>Privacy policy</value>
+  </data>
+  <data name="Privacy.Body" xml:space="preserve">
+    <value>Before first use, please read and agree to the privacy policy. The app stores Ctrip sign-in cookies, monitoring settings and price records only on this device and does not upload them to a developer server.</value>
+  </data>
+  <data name="Privacy.Accept" xml:space="preserve">
+    <value>Agree and continue</value>
+  </data>
+  <data name="Privacy.Decline" xml:space="preserve">
+    <value>Decline and exit</value>
+  </data>
+  <data name="Privacy.Link" xml:space="preserve">
+    <value>Privacy policy</value>
+  </data>
+  <data name="TestErrorCard.Header" xml:space="preserve">
+    <value>Test error alert</value>
+  </data>
+  <data name="TestErrorCard.Description" xml:space="preserve">
+    <value>Deliberately throw an unhandled error to check the full log and GitHub report dialog</value>
+  </data>
+  <data name="TestErrorButton.Content" xml:space="preserve">
+    <value>Test alert</value>
+  </data>
   <data name="IntervalRiskTip.Title" xml:space="preserve">
     <value>Check interval</value>
   </data>

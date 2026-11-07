@@ -277,7 +277,7 @@
     <value>优先级范围为 0–10，数值越高越重要</value>
   </data>
   <data name="PushTest" xml:space="preserve">
-    <value>测试推送</value>
+    <value>测试 Gotify 推送</value>
   </data>
   <data name="PushServerUrl.Header" xml:space="preserve">
     <value>服务器 URL</value>
@@ -577,13 +577,12 @@
     <value>价格低于预期价时推送到 Gotify</value>
   </data>
   <data name="Push.AlertTitle" xml:space="preserve">
-    <value>{0} · {1} · 现价 {2}</value>
+    <value>价格提醒</value>
   </data>
   <data name="Push.AlertMessage" xml:space="preserve">
     <value>酒店：{0}
 房型：{1}
-现价：{2}（预期 {3}）
-{4}</value>
+现价：{2}（预期 {3}）</value>
   </data>
   <data name="Push.AlertHotelFallback" xml:space="preserve">
     <value>{0}</value>

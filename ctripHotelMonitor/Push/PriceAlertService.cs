@@ -48,21 +48,20 @@ internal static class PriceAlertService
 
         string hotel = HotelDisplayName(record);
         string priceDisplay = priceText.Trim();
-        string title = AppLanguage.Format("Push.AlertTitle", hotel, record.Name, priceDisplay);
+        string title = AppLanguage.Get("Push.AlertTitle");
         string message = AppLanguage.Format(
             "Push.AlertMessage",
             hotel,
             record.Name,
             priceDisplay,
-            record.ExpectedPrice.ToString("0.##", CultureInfo.InvariantCulture),
-            record.Details.Trim());
+            record.ExpectedPrice.ToString("0.##", CultureInfo.InvariantCulture));
 
         if (toastEnabled)
         {
             // 通知注册在启动首帧后才做；如果提醒来得更早，这里补一次注册。
             if (!App.Notifications.IsAvailable) App.Notifications.Init();
             if (App.Notifications.IsAvailable)
-                AppToast.SendToast(title, message);
+                AppToast.SendToast(title, message, record.ImageUrl);
         }
 
         if (soundEnabled) PlayAlertSound();

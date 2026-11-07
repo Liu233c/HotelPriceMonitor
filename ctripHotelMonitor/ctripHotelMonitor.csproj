@@ -37,6 +37,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Assets\Square150x150Logo.png" LogicalName="ctripHotelMonitor.ToastLogo.png" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Page Remove="Pages\SelectorPanelPage.xaml" />
   </ItemGroup>
 

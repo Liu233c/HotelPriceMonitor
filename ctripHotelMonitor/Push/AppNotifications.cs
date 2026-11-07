@@ -19,19 +19,22 @@ internal static class AppToast
     public const string ScenarioTag = "scenarioId";
 
     /// <summary>发送一条通知，返回是否成功送出（有 Id 即认为成功）。</summary>
-    public static bool SendToast(string title, string message)
+    public static bool SendToast(string title, string message, string? roomImageUrl = null)
     {
         try
         {
             var builder = new AppNotificationBuilder()
                 .AddArgument("action", "ToastClick")
                 .AddArgument(ScenarioTag, ScenarioId.ToString())
-                .SetAppLogoOverride(LogoUri(), AppNotificationImageCrop.Circle)
+                .SetAppLogoOverride(AppLogoUri())
                 .AddText(title)
                 .AddText(message)
                 .AddButton(new AppNotificationButton(AppLanguage.Get("Push.NotificationOpen"))
                     .AddArgument("action", "OpenApp")
                     .AddArgument(ScenarioTag, ScenarioId.ToString()));
+
+            if (RoomImageUri(roomImageUrl) is Uri roomImage)
+                builder.SetHeroImage(roomImage);
 
             // 自定义提示音由应用自己播放（通知的 SetAudioUri 只支持 ms-appx/ms-resource），这里静音避免双响。
             if (!string.IsNullOrEmpty(AppSettings.AlertSoundPath))
@@ -49,8 +52,33 @@ internal static class AppToast
 
     public static void NotificationReceived(AppNotificationActivatedEventArgs args) => App.ToForeground();
 
-    private static Uri LogoUri()
+    private static Uri AppLogoUri()
     {
+        // 未打包发布不带 Assets 目录：从程序集内嵌资源释放到本地缓存，再作为通知图标。
+        try
+        {
+            using Stream? embedded = typeof(AppToast).Assembly
+                .GetManifestResourceStream("ctripHotelMonitor.ToastLogo.png");
+            if (embedded is not null)
+            {
+                string directory = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "ctripHotelMonitor");
+                Directory.CreateDirectory(directory);
+                string cached = Path.Combine(directory, "toast-logo.png");
+                if (!File.Exists(cached) || new FileInfo(cached).Length == 0)
+                {
+                    using FileStream output = File.Create(cached);
+                    embedded.CopyTo(output);
+                }
+
+                return new Uri("file:///" + cached.Replace('\\', '/'));
+            }
+        }
+        catch (Exception)
+        {
+        }
+
         string[] candidates =
         {
             Path.Combine(AppContext.BaseDirectory, "Assets", "Square150x150Logo.scale-200.png"),
@@ -60,9 +88,24 @@ internal static class AppToast
 
         foreach (string candidate in candidates)
             if (File.Exists(candidate))
-                return new Uri("file://" + candidate);
+                return new Uri("file:///" + candidate.Replace('\\', '/'));
 
-        return new Uri("file://" + Path.Combine(AppContext.BaseDirectory, "ctripHotelMonitor.exe"));
+        return new Uri("file:///" +
+            Path.Combine(AppContext.BaseDirectory, "ctripHotelMonitor.exe").Replace('\\', '/'));
+    }
+
+    private static Uri? RoomImageUri(string? roomImageUrl)
+    {
+        if (string.IsNullOrWhiteSpace(roomImageUrl)) return null;
+
+        if (Uri.TryCreate(roomImageUrl, UriKind.Absolute, out Uri? remote) &&
+            (remote.Scheme == Uri.UriSchemeHttps || remote.Scheme == Uri.UriSchemeHttp))
+            return remote;
+
+        if (File.Exists(roomImageUrl))
+            return new Uri("file:///" + roomImageUrl.Replace('\\', '/'));
+
+        return null;
     }
 }
 
