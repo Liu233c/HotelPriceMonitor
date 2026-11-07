@@ -4,6 +4,7 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace ctripHotelMonitor.Core;
 
@@ -29,8 +30,17 @@ namespace ctripHotelMonitor.Core;
 /// Logger.Error("Price monitor refresh failed", exception);
 /// </code>
 /// </example>
-/// <para>不要记录密码、Cookie、Token 等敏感数据；异常消息本身会完整保留（不脱敏）。</para>
+/// <para>不要记录密码、Cookie、Token 等敏感数据；写盘与上报前会对常见敏感字段脱敏。</para>
 /// </summary>
+internal enum LogLevel
+{
+    Debug,
+    Info,
+    Warn,
+    Error,
+    None
+}
+
 internal static class Logger
 {
     private const int RetentionDays = 14;
@@ -43,6 +53,17 @@ internal static class Logger
     private static readonly UTF8Encoding Utf8NoBom = new(false);
 
     private static readonly object Gate = new();
+
+    // Sanitize exception text and diagnostics before they are persisted or copied into a report.
+    private static readonly Regex SensitiveHeaderRegex = new(
+        @"(?im)^(?<key>Authorization|Cookie|Set-Cookie)\s*:\s*[^\r\n]*",
+        RegexOptions.Compiled);
+    private static readonly Regex SensitiveJsonRegex = new(
+        @"""(?<prefix>(?:password|passwd|token|secret|cookie|authorization|access_token|refresh_token|api[_-]?key|client[_-]?secret|signature|guid)""\s*:\s*)""(?:\\.|[^""\\])*""",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex SensitivePairRegex = new(
+        @"(?<key>\b(?:password|passwd|token|secret|access_token|refresh_token|api[_-]?key|client[_-]?secret|signature|guid)\b)(?<separator>\s*[:=]\s*)(?<value>[^\s,;&}\]]+)",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static string _errorLogStamp = "";
     private static int _errorLogIndex;
@@ -148,6 +169,9 @@ internal static class Logger
     /// <summary>当前应用版本（含 git 版本信息），用于日志与问题报告。</summary>
     public static string AppVersion => GetAppVersion();
 
+    /// <summary>当前最低持久化日志级别；由 AppSettings 保存，默认 Info。</summary>
+    public static LogLevel MinimumLevel => ParseMinimumLevel(AppSettings.LoggingLevel);
+
     /// <summary>
     /// 记录正常运行信息（INFO），写入本次运行的整程序日志。
     /// 适合启动、退出、关键状态变化等低频事件。
@@ -156,7 +180,10 @@ internal static class Logger
     /// <example>
     /// <code>Logger.Info("Main window launched.");</code>
     /// </example>
-    public static void Info(string message) => Write("INFO", message, null);
+    /// <summary>记录调试信息；默认不写入，需将最低级别设为 Debug。</summary>
+    public static void Debug(string message, Exception? exception = null) => Write(LogLevel.Debug, message, exception);
+
+    public static void Info(string message) => Write(LogLevel.Info, message, null);
 
     /// <summary>
     /// 记录可恢复的问题（WARN），写入整程序日志；传入 <paramref name="exception"/> 时会附带完整堆栈。
@@ -167,7 +194,7 @@ internal static class Logger
     /// <example>
     /// <code>Logger.Warn("Gotify push failed, will retry", exception);</code>
     /// </example>
-    public static void Warn(string message, Exception? exception = null) => Write("WARN", message, exception);
+    public static void Warn(string message, Exception? exception = null) => Write(LogLevel.Warn, message, exception);
 
     /// <summary>
     /// 记录已捕获但需要排查的错误（ERROR），写入整程序日志；传入 <paramref name="exception"/> 时会附带完整堆栈。
@@ -179,7 +206,7 @@ internal static class Logger
     /// <example>
     /// <code>Logger.Error("Price monitor refresh failed", exception);</code>
     /// </example>
-    public static void Error(string message, Exception? exception = null) => Write("ERROR", message, exception);
+    public static void Error(string message, Exception? exception = null) => Write(LogLevel.Error, message, exception);
 
     /// <summary>
     /// 记录未处理异常：写一份独立日志 <c>yyyyMMdd-HHmmss-N.log</c>（同一秒内 N 递增），
@@ -214,7 +241,7 @@ internal static class Logger
         {
             // 连报告生成都失败时也要返回可用内容，避免影响弹窗。
             string report;
-            try { report = exception.ToString(); }
+            try { report = Sanitize(exception.ToString()); }
             catch (Exception) { report = "Unhandled exception (report generation failed)."; }
 
             return new ErrorLogEntry("", report);
@@ -239,7 +266,7 @@ internal static class Logger
             // 独立文件写失败时仍返回报告，保证弹窗与会话日志可用。
             string report;
             try { report = BuildReport(source, exception, null, appLogPath); }
-            catch (Exception) { report = exception.ToString(); }
+            catch (Exception) { report = Sanitize(exception.ToString()); }
 
             return new ErrorLogEntry("", report);
         }
@@ -309,7 +336,7 @@ internal static class Logger
         var builder = new StringBuilder();
         builder.AppendLine("=== ctripHotelMonitor error report ===");
         builder.AppendLine($"Time    : {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss.fff zzz}");
-        builder.AppendLine($"Source  : {source}");
+        builder.AppendLine($"Source  : {Sanitize(source)}");
         builder.AppendLine($"Version : {AppVersion}");
         if (!string.IsNullOrEmpty(appLogPath))
             builder.AppendLine($"App log : {appLogPath}");
@@ -317,7 +344,7 @@ internal static class Logger
             builder.AppendLine($"Log file: {errorLogPath}");
         builder.AppendLine();
         builder.AppendLine("--- unhandled exception ---");
-        builder.AppendLine(exception.ToString());
+        builder.AppendLine(Sanitize(exception.ToString()));
         builder.AppendLine();
         builder.AppendLine("--- environment ---");
         builder.AppendLine($"Windows App SDK : {GetWindowsAppSdkVersion()}");
@@ -339,7 +366,7 @@ internal static class Logger
         try
         {
             Directory.CreateDirectory(DirectoryPath);
-            File.WriteAllText(PendingCrashPath, report, new UTF8Encoding(false));
+            File.WriteAllText(PendingCrashPath, Sanitize(report), new UTF8Encoding(false));
         }
         catch (Exception)
         {
@@ -359,7 +386,7 @@ internal static class Logger
             if (!File.Exists(PendingCrashPath)) return null;
 
             string report = File.ReadAllText(PendingCrashPath, Encoding.UTF8);
-            return string.IsNullOrWhiteSpace(report) ? null : report;
+            return string.IsNullOrWhiteSpace(report) ? null : Sanitize(report);
         }
         catch (Exception)
         {
@@ -375,17 +402,19 @@ internal static class Logger
     /// 所有 Info/Warn/Error 的统一写入口：生成一条带时间戳和级别前缀的记录，
     /// 追加到本次运行的整程序日志。写入失败会被吞掉，不会影响调用方。
     /// </summary>
-    private static void Write(string level, string message, Exception? exception = null)
+    private static void Write(LogLevel level, string message, Exception? exception = null)
     {
         try
         {
+            if (level < MinimumLevel || level == LogLevel.None) return;
+
             var builder = new StringBuilder();
             builder.Append(DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss.fff zzz"))
-                .Append(" [").Append(level).Append("] ")
-                .AppendLine(message);
+                .Append(" [").Append(level.ToString().ToUpperInvariant()).Append("] ")
+                .AppendLine(Sanitize(message));
 
             if (exception is not null)
-                builder.AppendLine(exception.ToString());
+                builder.AppendLine(Sanitize(exception.ToString()));
 
             builder.AppendLine();
 
@@ -459,6 +488,28 @@ internal static class Logger
 
         return Path.Combine(AppContext.BaseDirectory, "Logs");
     }
+
+    private static string Sanitize(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return value ?? "";
+
+        string sanitized = SensitiveHeaderRegex.Replace(value, match =>
+            $"{match.Groups["key"].Value}: [REDACTED]");
+        sanitized = SensitiveJsonRegex.Replace(sanitized, match =>
+            $"{match.Groups["prefix"].Value}\"[REDACTED]\"");
+        return SensitivePairRegex.Replace(sanitized, match =>
+            $"{match.Groups["key"].Value}{match.Groups["separator"].Value}[REDACTED]");
+    }
+
+    private static LogLevel ParseMinimumLevel(string? value) => value switch
+    {
+        "Debug" => LogLevel.Debug,
+        "Info" => LogLevel.Info,
+        "Warn" => LogLevel.Warn,
+        "Error" => LogLevel.Error,
+        "None" => LogLevel.None,
+        _ => LogLevel.Info
+    };
 
     private static string GetAppLanguage()
     {

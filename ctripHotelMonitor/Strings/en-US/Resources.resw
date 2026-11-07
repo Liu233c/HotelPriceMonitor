@@ -592,8 +592,8 @@
   <data name="Onboarding.MonitorToggle.Title" xml:space="preserve"><value>Start monitoring</value></data>
   <data name="Onboarding.MonitorToggle.Body" xml:space="preserve"><value>Finally, select "Start monitoring"; prices will be checked automatically at the configured interval.</value></data>
   <data name="ErrorReport.Title" xml:space="preserve"><value>Unexpected error</value></data>
-  <data name="ErrorReport.Message" xml:space="preserve"><value>The app hit an unexpected error but kept running. Please report it on GitHub with the full, unredacted log below; "Report on GitHub" copies the log for you.</value></data>
-  <data name="ErrorReport.PreviousCrashMessage" xml:space="preserve"><value>The app exited after an unhandled error last time. Please report it on GitHub with the full, unredacted log below; "Report on GitHub" copies the log for you.</value></data>
+  <data name="ErrorReport.Message" xml:space="preserve"><value>The app hit an unexpected error but kept running. Please report it on GitHub with the full log below; common secrets are redacted before the log is saved or copied.</value></data>
+  <data name="ErrorReport.PreviousCrashMessage" xml:space="preserve"><value>The app exited after an unhandled error last time. Please report it on GitHub with the full log below; common secrets are redacted before the log is saved or copied.</value></data>
   <data name="ErrorReport.Send" xml:space="preserve"><value>Report on GitHub</value></data>
   <data name="ErrorReport.Copy" xml:space="preserve"><value>Copy log</value></data>
   <data name="ErrorReport.Copied" xml:space="preserve"><value>Log copied to clipboard</value></data>

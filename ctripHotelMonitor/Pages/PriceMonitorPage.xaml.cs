@@ -12,6 +12,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -29,6 +30,10 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
     private string? _statusDetail;
     private bool _profileInitialized;
     private bool _twoColumns;
+    private bool _narrowScrollMode;
+    private bool _insetUpdateQueued;
+    private Brush? _narrowAcrylicBrush;
+    private readonly ThemeShadow _queryCardShadow = new();
     private UIElement? _displayedPanel;
     private string _displayedName = "";
     private string _displayedAvatar = "";
@@ -76,8 +81,15 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         CtripSession.SessionChanged += (_, _) => DispatcherQueue.TryEnqueue(RefreshAccountProfile);
         CtripSession.SessionCleared += (_, _) => DispatcherQueue.TryEnqueue(ResetAccountProfile);
 
+        QueryCard.Shadow = _queryCardShadow;
+        QueryCard.Translation = new Vector3(0, 0, 20);
+
         Loaded += PriceMonitorPage_Loaded;
         PageRoot.SizeChanged += (_, _) => ApplyResponsiveLayout();
+        RoomScrollViewer.ViewChanged += (_, _) => UpdateRoomScrollVisuals();
+        RoomScrollViewer.SizeChanged += (_, _) => UpdateRoomScrollClip();
+        QueryCard.SizeChanged += (_, _) => { UpdateNarrowScrollInset(); UpdateRoomScrollClip(); };
+        StatusText.SizeChanged += (_, _) => { UpdateNarrowScrollInset(); UpdateRoomScrollClip(); };
         ApplyResponsiveLayout();
         ApplyLanguage();
 
@@ -160,10 +172,195 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         RoomCardsHost.ColumnSpacing = twoColumns ? 16 : 0;
         RoomCardsRight.Visibility = twoColumns ? Visibility.Visible : Visibility.Collapsed;
 
+        ApplyNarrowScrollMode(narrow);
+
         if (twoColumns == _twoColumns) return;
 
         _twoColumns = twoColumns;
         DistributeCards();
+    }
+
+    private void ApplyNarrowScrollMode(bool narrow)
+    {
+        _narrowScrollMode = narrow;
+        RoomScrollViewer.VerticalScrollBarVisibility = narrow ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Auto;
+
+        if (narrow)
+        {
+            // 窄窗：房型列表铺满整个面板，滚动时从查询卡片下方穿过。
+            Grid.SetRow(RoomScrollHost, 0);
+            Grid.SetRowSpan(RoomScrollHost, 3);
+            _narrowAcrylicBrush ??= CreateNarrowAcrylicBrush();
+            QueryCard.Background = _narrowAcrylicBrush ?? QueryCard.Background;
+            UpdateNarrowScrollInset();
+            UpdateRoomScrollClip();
+        }
+        else
+        {
+            Grid.SetRow(RoomScrollHost, 2);
+            Grid.SetRowSpan(RoomScrollHost, 1);
+            QueryCard.Background = GetThemeBrush("CardBackgroundFillColorDefaultBrush") ?? QueryCard.Background;
+            RoomScrollViewer.Clip = null;
+            RoomScrollHost.Clip = null;
+            RoomScrollHost.Margin = new Thickness(0);
+            RoomCardsHost.Margin = new Thickness(0);
+            StatusText.Margin = new Thickness(0);
+            StatusText.Opacity = 1;
+        }
+    }
+
+    private void UpdateNarrowScrollInset()
+    {
+        if (!_narrowScrollMode)
+        {
+            RoomCardsHost.Margin = new Thickness(0);
+            return;
+        }
+
+        double inset = QueryCard.ActualHeight + StatusText.ActualHeight + 14;
+        if (inset <= 0)
+        {
+            if (_insetUpdateQueued) return;
+            _insetUpdateQueued = true;
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                _insetUpdateQueued = false;
+                UpdateNarrowScrollInset();
+            });
+            return;
+        }
+
+        // 让滚动区域的顶边和查询卡片顶边对齐，避免卡片内容从卡片上方露出。
+        try
+        {
+            double currentShift = RoomScrollHost.Margin.Top;
+            double hostTop = RoomScrollHost.TransformToVisual(FindRoomsPanel)
+                .TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+            double cardTop = QueryCard.TransformToVisual(FindRoomsPanel)
+                .TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+            double desiredShift = Math.Max(0, cardTop - (hostTop - currentShift)) + 14;
+            if (Math.Abs(currentShift - desiredShift) > 0.5)
+                RoomScrollHost.Margin = new Thickness(0, desiredShift, 0, 0);
+        }
+        catch (Exception)
+        {
+        }
+
+        RoomCardsHost.Margin = new Thickness(0, inset, 0, 0);
+
+        try
+        {
+            double cardLeft = RoomCardsHost.TransformToVisual(FindRoomsPanel)
+                .TransformPoint(new Windows.Foundation.Point(0, 0)).X;
+            double textLeft = StatusText.TransformToVisual(FindRoomsPanel)
+                .TransformPoint(new Windows.Foundation.Point(0, 0)).X;
+            double offset = cardLeft - textLeft;
+            if (Math.Abs(StatusText.Margin.Left - offset) > 0.5 ||
+                Math.Abs(StatusText.Margin.Top + 4) > 0.5)
+                StatusText.Margin = new Thickness(offset, -4, 0, 0);
+        }
+        catch (Exception)
+        {
+        }
+
+        UpdateRoomScrollClip();
+        UpdateRoomScrollVisuals();
+    }
+
+    private void UpdateRoomScrollVisuals()
+    {
+        if (!_narrowScrollMode)
+        {
+            StatusText.Opacity = 1;
+            return;
+        }
+
+        UpdateRoomScrollClip();
+
+        double offset = RoomScrollViewer.VerticalOffset;
+
+        bool touching = false;
+        try
+        {
+            double cardTop = RoomCardsHost.TransformToVisual(FindRoomsPanel)
+                .TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+            double queryBottom = QueryCard.TransformToVisual(FindRoomsPanel)
+                .TransformPoint(new Windows.Foundation.Point(0, 0)).Y + QueryCard.ActualHeight;
+            touching = cardTop <= queryBottom + 0.5;
+        }
+        catch (Exception)
+        {
+        }
+
+        QueryCard.Background = touching
+            ? _narrowAcrylicBrush ?? QueryCard.Background
+            : GetThemeBrush("CardBackgroundFillColorDefaultBrush") ?? QueryCard.Background;
+
+        StatusText.Opacity = Math.Clamp(1 - offset / 20.0, 0, 1);
+    }
+
+    private void UpdateRoomScrollClip()
+    {
+        if (!_narrowScrollMode)
+        {
+            RoomScrollViewer.Clip = null;
+            RoomScrollHost.Clip = null;
+            return;
+        }
+
+        double width = RoomScrollViewer.ActualWidth;
+        double height = RoomScrollViewer.ActualHeight;
+        if (width <= 0 || height <= 0) return;
+
+        if (RoomScrollHost.ActualWidth > 0 && RoomScrollHost.ActualHeight > 0)
+        {
+            RoomScrollHost.Clip = new RectangleGeometry
+            {
+                Rect = new Windows.Foundation.Rect(0, 0, RoomScrollHost.ActualWidth, RoomScrollHost.ActualHeight)
+            };
+        }
+
+        double top = 0;
+        try
+        {
+            top = QueryCard.TransformToVisual(RoomScrollViewer)
+                .TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+        }
+        catch (Exception)
+        {
+        }
+
+        top = Math.Clamp(top, 0, height);
+        RoomScrollViewer.Clip = new RectangleGeometry
+        {
+            Rect = new Windows.Foundation.Rect(0, top, width, Math.Max(0, height - top))
+        };
+    }
+
+    private static Brush? CreateNarrowAcrylicBrush()
+    {
+        if (GetThemeBrush("AcrylicInAppFillColorDefaultBrush") is not AcrylicBrush source)
+            return null;
+
+        return new AcrylicBrush
+        {
+            TintColor = source.TintColor,
+            TintOpacity = 0.45,
+            TintLuminosityOpacity = 0.65,
+            FallbackColor = source.FallbackColor
+        };
+    }
+
+    private static Brush? GetThemeBrush(string key)
+    {
+        try
+        {
+            return Application.Current.Resources[key] as Brush;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     /// <summary>把房型卡片按当前列数分配到左右两栏。</summary>
@@ -1048,11 +1245,34 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
 
     private void OfferHost_Loaded(object sender, RoutedEventArgs e)
     {
-        if (sender is not StackPanel host || host.Children.Count > 0) return;
+        if (sender is StackPanel host)
+            BuildOfferRows(host);
+    }
+
+    private void RoomOfferExpander_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is Expander { Content: StackPanel host })
+            BuildOfferRows(host);
+    }
+
+    private void RoomOfferExpander_Expanding(Expander sender, ExpanderExpandingEventArgs args)
+    {
+        if (sender.Content is not StackPanel host) return;
+
+        BuildOfferRows(host);
+        // 展开动画开始前先量好内容高度，默认动画才能拿到正确的目标高度。
+        host.UpdateLayout();
+        sender.UpdateLayout();
+    }
+
+    private void BuildOfferRows(StackPanel host)
+    {
+        if (host.Children.Count > 0) return;
         if (host.Tag is not IReadOnlyList<RoomOfferItem> offers) return;
 
-        foreach (RoomOfferItem offer in offers)
+        for (int offerIndex = 0; offerIndex < offers.Count; offerIndex++)
         {
+            RoomOfferItem offer = offers[offerIndex];
             var row = new Grid { ColumnSpacing = 12, Padding = new Thickness(0, 6, 0, 6) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
@@ -1060,22 +1280,35 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(80) });
 
-            // 每个价格方案内部的细节政策用 Reasoning 折叠，外层仍是房型级的 Expander。
-            var policy = new Reasoning
+            // 用原生 Expander 代替 Reasoning：原生展开动画走 composition clip，不逐帧改布局。
+            var policy = new Expander
             {
-                Kind = ReasoningKind.Inline,
+                Header = AppLanguage.Get("Price.PolicyDetails"),
+                IsExpanded = false,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 VerticalAlignment = VerticalAlignment.Center,
-                ThinkingLabel = AppLanguage.Get("Price.PolicyDetails"),
-                CompletedLabel = AppLanguage.Get("Price.PolicyDetails"),
-                Body = new TextBlock
+                MinHeight = 32,
+                Padding = new Thickness(0),
+                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                BorderThickness = new Thickness(0),
+                Content = new TextBlock
                 {
                     Text = offer.Details,
                     Style = (Style)Application.Current.Resources["BodyTextBlockStyle"],
                     Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-                    TextWrapping = TextWrapping.Wrap
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(24, 2, 0, 4)
                 }
             };
+            policy.Resources["ExpanderHeaderPadding"] = new Thickness(0, 4, 8, 4);
+            policy.Resources["ExpanderHeaderBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            policy.Resources["ExpanderHeaderBorderThickness"] = new Thickness(0);
+            // 去掉内容区的描边/浅色底，避免出现一圈“阴影”感。
+            policy.Resources["ExpanderContentDownBorderThickness"] = new Thickness(0);
+            policy.Resources["ExpanderContentUpBorderThickness"] = new Thickness(0);
+            policy.Resources["ExpanderContentBorderBrush"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            policy.Resources["ExpanderContentBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
             row.Children.Add(policy);
 
             var price = new TextBlock
@@ -1110,7 +1343,14 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
             }
 
             buttons.Add(button);
-            host.Children.Add(row);
+
+            // 分隔线放进每一行的容器里，随行一起参与 Reposition 动画，不会单独跳位。
+            host.Children.Add(new Border
+            {
+                BorderBrush = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"],
+                BorderThickness = new Thickness(0, 0, 0, offerIndex < offers.Count - 1 ? 1 : 0),
+                Child = row
+            });
         }
     }
 

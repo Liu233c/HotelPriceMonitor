@@ -74,6 +74,8 @@
                     <!-- 房型级折叠保留原来的 Expander；每个价格方案内部的细节政策再用 Reasoning 折叠 -->
                     <Expander Header="{x:Bind OfferHeader}" IsExpanded="False"
                               HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" MinWidth="0"
+                              Loaded="RoomOfferExpander_Loaded"
+                              Expanding="RoomOfferExpander_Expanding"
                               CornerRadius="0,0,8,8">
                         <!--
                             价格方案行在 Loaded 里一次性生成（见 OfferHost_Loaded）。
@@ -152,7 +154,7 @@
                 </Grid.RowDefinitions>
 
                 <!-- 查询卡片：用 Border 实现，无标题栏，圆角 8px -->
-                <Border x:Name="QueryCard" Padding="16" CornerRadius="8"
+                <Border x:Name="QueryCard" Padding="16" CornerRadius="8" Canvas.ZIndex="2"
                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
                         HorizontalAlignment="Stretch">
@@ -210,13 +212,14 @@
                     </Grid>
                 </Border>
 
-                <TextBlock x:Name="StatusText" Grid.Row="1" Style="{StaticResource BodyTextBlockStyle}"
+                <TextBlock x:Name="StatusText" Grid.Row="1" Canvas.ZIndex="1" IsHitTestVisible="False"
+                           Style="{StaticResource BodyTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
 
                 <!-- 两列用两个 StackLayout 的 ItemsRepeater 并排实现：StackLayout 支持高度可变（展开/收起价格方案），
                      不会像 UniformGridLayout 那样要求等高，也就不会出现空白或必须滚动才刷新。 -->
-                <Grid Grid.Row="2">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                <Grid x:Name="RoomScrollHost" Grid.Row="2">
+                    <ScrollViewer x:Name="RoomScrollViewer" VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Disabled">
                     <Grid x:Name="RoomCardsHost" ColumnSpacing="16">
                         <Grid.ColumnDefinitions>
@@ -286,7 +289,7 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <dev:Card x:Name="WatchListCard" Title="价格监控" Padding="8" HorizontalAlignment="Stretch" Grid.Column="0" MaxHeight="240">
+                <dev:Card x:Name="WatchListCard" CornerRadius="4" Title="价格监控" Padding="8" HorizontalAlignment="Stretch" Grid.Column="0" MaxHeight="240">
                     <!-- 右上角：移除当前选中的房型 -->
                     <dev:Card.TitleContent>
                         <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,10,0">
