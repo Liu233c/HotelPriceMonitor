@@ -153,6 +153,11 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         double available = Math.Max(0, PageRoot.ActualWidth - 72);
         bool twoColumns = available >= 760;
         CardsRightColumn.Width = twoColumns ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+
+        // 单列时右列宽度为 0，但 Grid 的列间距仍会占 16px，导致卡片右边缘比上方搜索框短一截。
+        RoomCardsHost.ColumnSpacing = twoColumns ? 16 : 0;
+        RoomCardsRight.Visibility = twoColumns ? Visibility.Visible : Visibility.Collapsed;
+
         if (twoColumns == _twoColumns) return;
 
         _twoColumns = twoColumns;
@@ -959,8 +964,10 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         {
             var row = new Grid { ColumnSpacing = 12, Padding = new Thickness(0, 6, 0, 6) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            // 价格列和按钮列固定宽度：不同方案的价格文本宽度不同时，“价格”仍从同一位置开始。
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(80) });
 
             // 每个价格方案内部的细节政策用 Reasoning 折叠，外层仍是房型级的 Expander。
             var policy = new Reasoning
@@ -986,6 +993,8 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
                 Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
                 Foreground = (Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"],
                 VerticalAlignment = VerticalAlignment.Top,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                TextAlignment = TextAlignment.Left,
                 Margin = new Thickness(0, 7, 0, 0)
             };
             Grid.SetColumn(price, 1);

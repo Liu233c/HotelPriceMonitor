@@ -600,7 +600,18 @@
   <data name="ErrorReport.CopyFailed" xml:space="preserve"><value>Copy failed; select the text above manually</value></data>
   <data name="ErrorReport.Close" xml:space="preserve"><value>Close</value></data>
   <data name="ErrorReport.OpenLogFolder" xml:space="preserve"><value>Open log folder</value></data>
-  <data name="DiagnosticsHeading.Text" xml:space="preserve"><value>Diagnostics</value></data>
+  <data name="AboutHeading.Text" xml:space="preserve"><value>About</value></data>
+  <data name="PrivacyCard.Header" xml:space="preserve"><value>Privacy policy</value></data>
+  <data name="PrivacyCard.Description" xml:space="preserve"><value>See how sign-in information and local data are handled</value></data>
+  <data name="PrivacyButton.Content" xml:space="preserve"><value>View</value></data>
+  <data name="RepositoryCard.Header" xml:space="preserve"><value>Project repository</value></data>
+  <data name="RepositoryCard.Description" xml:space="preserve"><value>https://github.com/Liu233c/ctripHotelMonitor</value></data>
+  <data name="RepositoryButton.Content" xml:space="preserve"><value>Open</value></data>
+  <data name="Privacy.Title" xml:space="preserve"><value>Privacy policy</value></data>
+  <data name="Privacy.Body" xml:space="preserve"><value>Before first use, please read and agree to the privacy policy. The app stores Ctrip sign-in cookies, monitoring settings and price records only on this device and does not upload them to a developer server.</value></data>
+  <data name="Privacy.Accept" xml:space="preserve"><value>Agree and continue</value></data>
+  <data name="Privacy.Decline" xml:space="preserve"><value>Decline and exit</value></data>
+  <data name="Privacy.Link" xml:space="preserve"><value>Privacy policy</value></data>
   <data name="TestErrorCard.Header" xml:space="preserve"><value>Test error alert</value></data>
   <data name="TestErrorCard.Description" xml:space="preserve"><value>Deliberately throw an unhandled error to check the full log and GitHub report dialog</value></data>
   <data name="TestErrorButton.Content" xml:space="preserve"><value>Test alert</value></data>

@@ -97,7 +97,7 @@ public sealed partial class MainWindow : Window
         NavFrame.BackStack.Clear();
         _isInitializing = false;
         NavView.SelectedItem = NavView.MenuItems[0];
-        RootGrid.Loaded += (_, _) =>
+        RootGrid.Loaded += async (_, _) =>
         {
             // 窗口加载完成后再创建托盘图标，避免构造阶段 AppWindow 尚未就绪导致创建失败。
             InitializeTrayIcon();
@@ -106,11 +106,65 @@ public sealed partial class MainWindow : Window
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
                 () => App.InitNotifications());
 
+            // 首次启动先要求同意隐私政策；不同意则退出。
+            if (!PrivacyConsentStore.IsAccepted && !await ShowPrivacyConsentAsync())
+                return;
+
             // 首次启动时展示引导。
             if (!OnboardingStore.IsCompleted)
                 _ = StartOnboardingAsync();
         };
         _ = LoadFooterProfileAsync();
+    }
+
+    /// <summary>首次启动的隐私政策同意对话框；返回 false 表示用户不同意并已退出。</summary>
+    private async Task<bool> ShowPrivacyConsentAsync()
+    {
+        var panel = new StackPanel { Spacing = 10, MaxWidth = 460 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = AppLanguage.Get("Privacy.Body"),
+            TextWrapping = TextWrapping.Wrap
+        });
+
+        var link = new HyperlinkButton
+        {
+            Content = AppLanguage.Get("Privacy.Link"),
+            Padding = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        link.Click += async (_, _) => await AppLinks.OpenAsync(AppLinks.PrivacyPolicy);
+        panel.Children.Add(link);
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootGrid.XamlRoot,
+            Title = AppLanguage.Get("Privacy.Title"),
+            Content = panel,
+            PrimaryButtonText = AppLanguage.Get("Privacy.Accept"),
+            CloseButtonText = AppLanguage.Get("Privacy.Decline"),
+            DefaultButton = ContentDialogButton.Primary
+        };
+
+        ContentDialogResult result;
+        try
+        {
+            result = await dialog.ShowAsync();
+        }
+        catch (Exception)
+        {
+            Application.Current.Exit();
+            return false;
+        }
+
+        if (result == ContentDialogResult.Primary)
+        {
+            PrivacyConsentStore.Accept();
+            return true;
+        }
+
+        Application.Current.Exit();
+        return false;
     }
 
     /// <summary>

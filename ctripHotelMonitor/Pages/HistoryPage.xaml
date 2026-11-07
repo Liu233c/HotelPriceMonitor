@@ -4,11 +4,39 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:CommunityToolkit.WinUI.UI.Controls">
     <Page.Resources>
-        <Style x:Key="HistoryCellText" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-        </Style>
+        <ResourceDictionary>
+            <!-- 用 Win11 的卡片/强调色替换 DataGrid 自带的 Win10 黑色表头和重蓝选中态 -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="DataGridColumnHeaderBackgroundBrush" Color="Transparent" />
+                    <Color x:Key="DataGridColumnHeaderBackgroundColor">#00000000</Color>
+                    <SolidColorBrush x:Key="DataGridColumnHeaderForegroundBrush" Color="#99000000" />
+                    <Color x:Key="DataGridColumnHeaderHoveredBackgroundColor">#0A000000</Color>
+                    <Color x:Key="DataGridColumnHeaderPressedBackgroundColor">#14000000</Color>
+                    <Color x:Key="DataGridRowHoveredBackgroundColor">#0A000000</Color>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="DataGridColumnHeaderBackgroundBrush" Color="Transparent" />
+                    <Color x:Key="DataGridColumnHeaderBackgroundColor">#00000000</Color>
+                    <SolidColorBrush x:Key="DataGridColumnHeaderForegroundBrush" Color="#99FFFFFF" />
+                    <Color x:Key="DataGridColumnHeaderHoveredBackgroundColor">#0FFFFFFF</Color>
+                    <Color x:Key="DataGridColumnHeaderPressedBackgroundColor">#1FFFFFFF</Color>
+                    <Color x:Key="DataGridRowHoveredBackgroundColor">#0FFFFFFF</Color>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <!-- 选中行使用低透明度系统强调色，而不是 DataGrid 默认的 60% 重蓝 -->
+            <x:Double x:Key="DataGridRowSelectedBackgroundOpacity">0.12</x:Double>
+            <x:Double x:Key="DataGridRowSelectedHoveredBackgroundOpacity">0.18</x:Double>
+            <x:Double x:Key="DataGridRowSelectedUnfocusedBackgroundOpacity">0.08</x:Double>
+            <x:Double x:Key="DataGridRowSelectedHoveredUnfocusedBackgroundOpacity">0.12</x:Double>
+
+            <Style x:Key="HistoryCellText" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </Style>
+        </ResourceDictionary>
     </Page.Resources>
 
     <Grid Padding="36" RowSpacing="16">
@@ -31,6 +59,12 @@
                                    HorizontalAlignment="Stretch"
                                    VerticalAlignment="Stretch"
                                    FontSize="13"
+                                   Background="Transparent"
+                                   RowBackground="Transparent"
+                                   AlternatingRowBackground="Transparent"
+                                   BorderThickness="0"
+                                   HorizontalGridLinesBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                   VerticalGridLinesBrush="Transparent"
                                    ItemsSource="{x:Bind Records, Mode=OneWay}"
                                    AutoGenerateColumns="False"
                                    IsReadOnly="True"

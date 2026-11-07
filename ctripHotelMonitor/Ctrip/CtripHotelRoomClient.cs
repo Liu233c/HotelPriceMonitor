@@ -190,7 +190,7 @@ internal static class CtripHotelRoomClient
         if (!JsonHelpers.TryGet(root, "data", out JsonElement data))
             throw new InvalidOperationException("携程返回的数据中缺少 data 字段。");
 
-        Dictionary<string, string> picturesByRoomId = ReadPhysicalRoomPictures(data);
+        Dictionary<string, IReadOnlyList<string>> picturesByRoomId = ReadPhysicalRoomPictures(data);
         var result = new List<HotelRoom>();
 
         if (!JsonHelpers.TryGet(data, "saleRoomMap", out JsonElement saleRooms) || saleRooms.ValueKind != JsonValueKind.Object)
@@ -213,12 +213,14 @@ internal static class CtripHotelRoomClient
             string currency = JsonHelpers.GetValue(priceInfo, "priceCurrencyText");
             if (price.Length > 0 && currency.Length > 0) price = currency + price;
 
-            picturesByRoomId.TryGetValue(physicalRoomId, out string? imageUrl);
+            picturesByRoomId.TryGetValue(physicalRoomId, out IReadOnlyList<string>? imageUrls);
+            imageUrls ??= Array.Empty<string>();
             result.Add(new HotelRoom(
                 JsonHelpers.GetValue(room, "name"),
                 price,
-                imageUrl ?? "",
-                GetRoomDetails(room)));
+                imageUrls.Count > 0 ? imageUrls[0] : "",
+                GetRoomDetails(room),
+                imageUrls));
         }
 
         return result;
@@ -240,9 +242,9 @@ internal static class CtripHotelRoomClient
         throw new InvalidOperationException(message.Length > 0 ? message : "携程未返回成功状态。");
     }
 
-    private static Dictionary<string, string> ReadPhysicalRoomPictures(JsonElement data)
+    private static Dictionary<string, IReadOnlyList<string>> ReadPhysicalRoomPictures(JsonElement data)
     {
-        var pictures = new Dictionary<string, string>(StringComparer.Ordinal);
+        var pictures = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
 
         if (!JsonHelpers.TryGet(data, "physicRoomMap", out JsonElement physicalRooms) ||
             physicalRooms.ValueKind != JsonValueKind.Object)
@@ -253,36 +255,61 @@ internal static class CtripHotelRoomClient
             string id = JsonHelpers.GetValue(item.Value, "id");
             if (id.Length == 0) id = item.Name;
 
-            string imageUrl = GetRoomImageUrl(item.Value);
-            if (id.Length > 0 && imageUrl.Length > 0)
-                pictures[id] = imageUrl;
+            IReadOnlyList<string> imageUrls = GetRoomImageUrls(item.Value);
+            if (id.Length > 0 && imageUrls.Count > 0)
+                pictures[id] = imageUrls;
         }
 
         return pictures;
     }
 
-    private static string GetRoomImageUrl(JsonElement room)
+    /// <summary>
+    /// 读取房型的完整图片列表。携程把多图放在 roomPhotoBrowseModel.imageItemList，
+    /// 优先用 originalImageUrl，退回 imageUrl；旧结构再用 largePictureInfo / pictureInfo 兜底。
+    /// </summary>
+    private static IReadOnlyList<string> GetRoomImageUrls(JsonElement room)
     {
+        var urls = new List<string>();
+
+        void Add(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw) || urls.Count >= 6) return;
+
+            string full = BuildFullImageUrl(raw);
+            if (full.Length > 0 && !urls.Contains(full))
+                urls.Add(full);
+        }
+
         if (JsonHelpers.TryGet(room, "roomPhotoBrowseModel", out JsonElement photoModel) &&
             JsonHelpers.TryGet(photoModel, "imageItemList", out JsonElement imageItems) &&
-            imageItems.ValueKind == JsonValueKind.Array && imageItems.GetArrayLength() > 0)
+            imageItems.ValueKind == JsonValueKind.Array)
         {
-            string largeImage = JsonHelpers.GetValue(imageItems[0], "originalImageUrl");
-            if (largeImage.Length == 0) largeImage = JsonHelpers.GetValue(imageItems[0], "imageUrl");
-            if (largeImage.Length > 0) return BuildFullImageUrl(largeImage);
+            foreach (JsonElement imageItem in imageItems.EnumerateArray())
+            {
+                string imageUrl = JsonHelpers.GetValue(imageItem, "originalImageUrl");
+                if (imageUrl.Length == 0) imageUrl = JsonHelpers.GetValue(imageItem, "imageUrl");
+                Add(imageUrl);
+                if (urls.Count >= 6) return urls;
+            }
         }
 
-        if (JsonHelpers.TryGet(room, "largePictureInfo", out JsonElement largePictures) &&
-            largePictures.ValueKind == JsonValueKind.Array && largePictures.GetArrayLength() > 0)
+        if (urls.Count == 0 &&
+            JsonHelpers.TryGet(room, "largePictureInfo", out JsonElement largePictures) &&
+            largePictures.ValueKind == JsonValueKind.Array)
         {
-            string largeImage = JsonHelpers.GetValue(largePictures[0], "url");
-            if (largeImage.Length > 0) return BuildFullImageUrl(largeImage);
+            foreach (JsonElement picture in largePictures.EnumerateArray())
+                Add(JsonHelpers.GetValue(picture, "url"));
         }
 
-        return JsonHelpers.TryGet(room, "pictureInfo", out JsonElement pictures) &&
-               pictures.ValueKind == JsonValueKind.Array && pictures.GetArrayLength() > 0
-            ? BuildFullImageUrl(JsonHelpers.GetValue(pictures[0], "url"))
-            : "";
+        if (urls.Count == 0 &&
+            JsonHelpers.TryGet(room, "pictureInfo", out JsonElement pictures) &&
+            pictures.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement picture in pictures.EnumerateArray())
+                Add(JsonHelpers.GetValue(picture, "url"));
+        }
+
+        return urls;
     }
 
     private static string BuildFullImageUrl(string imageUrl)
@@ -366,7 +393,7 @@ internal static class CtripHotelRoomClient
     }
 }
 
-public sealed record HotelRoom(string Name, string Price, string ImageUrl, string Details);
+public sealed record HotelRoom(string Name, string Price, string ImageUrl, string Details, IReadOnlyList<string> ImageUrls);
 
 internal sealed class HotelRoomRequest
 {

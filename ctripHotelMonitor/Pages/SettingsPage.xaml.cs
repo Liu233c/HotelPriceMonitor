@@ -57,7 +57,13 @@ public sealed partial class SettingsPage : Page, ILocalizedPage
         CookieEncryptionCard.Description = AppLanguage.Get("CookieEncryptionCard.Description");
         EncryptCookiesToggle.OnContent = AppLanguage.Get("CookieEncryption.OnContent");
         EncryptCookiesToggle.OffContent = AppLanguage.Get("CookieEncryption.OffContent");
-        DiagnosticsHeadingText.Text = AppLanguage.Get("DiagnosticsHeading.Text");
+        AboutHeadingText.Text = AppLanguage.Get("AboutHeading.Text");
+        PrivacyCard.Header = AppLanguage.Get("PrivacyCard.Header");
+        PrivacyCard.Description = AppLanguage.Get("PrivacyCard.Description");
+        PrivacyButton.Content = AppLanguage.Get("PrivacyButton.Content");
+        RepositoryCard.Header = AppLanguage.Get("RepositoryCard.Header");
+        RepositoryCard.Description = AppLanguage.Get("RepositoryCard.Description");
+        RepositoryButton.Content = AppLanguage.Get("RepositoryButton.Content");
         TestErrorCard.Header = AppLanguage.Get("TestErrorCard.Header");
         TestErrorCard.Description = AppLanguage.Get("TestErrorCard.Description");
         TestErrorButton.Content = AppLanguage.Get("TestErrorButton.Content");
@@ -75,6 +81,14 @@ public sealed partial class SettingsPage : Page, ILocalizedPage
         if (_isLoading) return;
         AppSettings.SaveChartAnimation(ChartAnimationToggle.IsOn);
     }
+
+    /// <summary>打开隐私政策网页。</summary>
+    private async void PrivacyButton_Click(object sender, RoutedEventArgs e) =>
+        await AppLinks.OpenAsync(AppLinks.PrivacyPolicy);
+
+    /// <summary>打开 GitHub 项目仓库。</summary>
+    private async void RepositoryButton_Click(object sender, RoutedEventArgs e) =>
+        await AppLinks.OpenAsync(AppLinks.Repository);
 
     /// <summary>
     /// 测试按钮：故意抛出未捕获异常，完整走一遍全局错误处理（日志 → 弹窗 → 复制/GitHub 上报）。

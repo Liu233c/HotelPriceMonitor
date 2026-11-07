@@ -187,7 +187,7 @@
     <value>关闭</value>
   </data>
   <data name="HistoryToggle.OnContent" xml:space="preserve">
-    <value>启用</value>
+    <value>开启</value>
   </data>
   <data name="IntervalCard.Description" xml:space="preserve">
     <value>设置检测间隔（分钟），支持两位小数</value>
@@ -199,7 +199,7 @@
     <value>导出</value>
   </data>
   <data name="HistoryToggleCard.Header" xml:space="preserve">
-    <value>启用记录</value>
+    <value>开启记录</value>
   </data>
   <data name="IntervalCard.Header" xml:space="preserve">
     <value>检测间隔</value>
@@ -454,7 +454,7 @@
     <value>选择文件</value>
   </data>
   <data name="PushEnabled" xml:space="preserve">
-    <value>启用</value>
+    <value>开启</value>
   </data>
   <data name="PushDisabled" xml:space="preserve">
     <value>关闭</value>
@@ -717,8 +717,41 @@
   <data name="ErrorReport.OpenLogFolder" xml:space="preserve">
     <value>打开日志文件夹</value>
   </data>
-  <data name="DiagnosticsHeading.Text" xml:space="preserve">
-    <value>诊断</value>
+  <data name="AboutHeading.Text" xml:space="preserve">
+    <value>关于</value>
+  </data>
+  <data name="PrivacyCard.Header" xml:space="preserve">
+    <value>隐私政策</value>
+  </data>
+  <data name="PrivacyCard.Description" xml:space="preserve">
+    <value>查看应用如何处理登录信息与本地数据</value>
+  </data>
+  <data name="PrivacyButton.Content" xml:space="preserve">
+    <value>查看</value>
+  </data>
+  <data name="RepositoryCard.Header" xml:space="preserve">
+    <value>项目仓库</value>
+  </data>
+  <data name="RepositoryCard.Description" xml:space="preserve">
+    <value>https://github.com/Liu233c/ctripHotelMonitor</value>
+  </data>
+  <data name="RepositoryButton.Content" xml:space="preserve">
+    <value>打开</value>
+  </data>
+  <data name="Privacy.Title" xml:space="preserve">
+    <value>隐私政策</value>
+  </data>
+  <data name="Privacy.Body" xml:space="preserve">
+    <value>首次使用前，请阅读并同意隐私政策。应用仅在本机保存携程登录 Cookie、监控配置和价格记录，不会上传到开发者服务器。</value>
+  </data>
+  <data name="Privacy.Accept" xml:space="preserve">
+    <value>同意并继续</value>
+  </data>
+  <data name="Privacy.Decline" xml:space="preserve">
+    <value>不同意并退出</value>
+  </data>
+  <data name="Privacy.Link" xml:space="preserve">
+    <value>《隐私政策》</value>
   </data>
   <data name="TestErrorCard.Header" xml:space="preserve">
     <value>测试错误提醒</value>
