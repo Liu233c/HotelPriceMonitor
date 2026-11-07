@@ -30,7 +30,7 @@ namespace ctripHotelMonitor.Core;
 /// Logger.Error("Price monitor refresh failed", exception);
 /// </code>
 /// </example>
-/// <para>不要记录密码、Cookie、Token 等敏感数据；异常消息本身会完整保留（不脱敏）。</para>
+/// <para>不要记录密码、Cookie、Token 等敏感数据；写盘与上报前会对常见敏感字段脱敏。</para>
 /// </summary>
 internal enum LogLevel
 {
