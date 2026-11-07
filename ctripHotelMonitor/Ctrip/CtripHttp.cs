@@ -1,5 +1,5 @@
 using System;
-using System.Diagnostics;
+using ctripHotelMonitor.Core;
 using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -57,13 +57,17 @@ internal static class CtripHttp
         return request;
     }
 
-    /// <summary>读取响应文本，写入调试日志，并在非 2xx 时抛出。</summary>
+    /// <summary>读取响应文本并写入不含响应正文的统一日志；在非 2xx 时抛出。</summary>
     public static async Task<string> ReadBodyAsync(
         HttpResponseMessage response, string tag, string detail, CancellationToken cancellationToken)
     {
         string body = await response.Content.ReadAsStringAsync(cancellationToken);
-        Debug.WriteLine($"[{tag}] HTTP {(int)response.StatusCode} {response.StatusCode}; {detail}; length={body.Length}");
-        Debug.WriteLine($"[{tag}] Raw response JSON: {body}");
+        string status = $"HTTP {(int)response.StatusCode} {response.StatusCode}";
+        Logger.Info($"[{tag}] {status}; {detail}; responseLength={body.Length}");
+        if (!response.IsSuccessStatusCode)
+            Logger.Warn($"[{tag}] request failed; {status}; {detail}");
+
+        // Never persist the response body: it may contain account, cookie, or profile data.
         response.EnsureSuccessStatusCode();
         return body;
     }

@@ -29,6 +29,7 @@ internal static class AppSettings
     private const string EncryptCookiesKey = "Security.EncryptCookies";
     private const string WindowWidthKey = "Window.Width";
     private const string WindowHeightKey = "Window.Height";
+    private const string LoggingLevelKey = "Logging.MinimumLevel";
 
     private const string DefaultTheme = "Default";
     private const string DefaultLanguage = "zh-CN";
@@ -39,6 +40,7 @@ internal static class AppSettings
     private const bool DefaultRandomJitter = true;
     private const bool DefaultRecordHistory = true;
     private const bool DefaultChartAnimation = true;
+    private const string DefaultLoggingLevel = "Info";
     private const bool DefaultGotifyNotification = false;
 
     /// <summary>检测间隔允许的最小/最大值（分钟）。0.01 分钟 ≈ 0.6 秒，最大值 1 天。</summary>
@@ -97,6 +99,9 @@ internal static class AppSettings
     /// <summary>价格达标时播放的音频文件路径，空字符串表示不播放。</summary>
     public static string AlertSoundPath { get; private set; } = "";
 
+    /// <summary>最低日志级别；Debug/Info/Warn/Error/None。默认持久化为 Info。</summary>
+    public static string LoggingLevel { get; private set; } = DefaultLoggingLevel;
+
     /// <summary>启动时读取全部设置；读取失败时保持默认值，不影响应用运行。</summary>
     public static void Load()
     {
@@ -109,6 +114,7 @@ internal static class AppSettings
         RandomJitter = GetBool(JitterKey) ?? DefaultRandomJitter;
         RecordHistory = GetBool(HistoryKey) ?? DefaultRecordHistory;
         ChartAnimation = GetBool(ChartAnimationKey) ?? DefaultChartAnimation;
+        LoggingLevel = NormalizeLoggingLevel(GetString(LoggingLevelKey));
 
         GotifyServerUrl = GetString(GotifyServerUrlKey) ?? "";
         GotifyToken = GetString(GotifyTokenKey) ?? "";
@@ -128,6 +134,7 @@ internal static class AppSettings
         StoreIfMissing(JitterKey, RandomJitter);
         StoreIfMissing(HistoryKey, RecordHistory);
         StoreIfMissing(ChartAnimationKey, ChartAnimation);
+        StoreIfMissing(LoggingLevelKey, LoggingLevel);
         StoreIfMissing(GotifyServerUrlKey, GotifyServerUrl);
         StoreIfMissing(GotifyTokenKey, GotifyToken);
         StoreIfMissing(GotifyPriorityKey, GotifyPriority);
@@ -173,6 +180,12 @@ internal static class AppSettings
     {
         ChartAnimation = enabled;
         Write(ChartAnimationKey, ChartAnimation);
+    }
+
+    public static void SaveLoggingLevel(string level)
+    {
+        LoggingLevel = NormalizeLoggingLevel(level);
+        Write(LoggingLevelKey, LoggingLevel);
     }
 
     public static void SaveGotifyServerUrl(string serverUrl)
@@ -233,6 +246,16 @@ internal static class AppSettings
     };
 
     private static string NormalizeLanguage(string? language) => language == "zh-CN" ? "zh-CN" : "en-US";
+
+    private static string NormalizeLoggingLevel(string? level) => level switch
+    {
+        "Debug" => "Debug",
+        "Info" => "Info",
+        "Warn" => "Warn",
+        "Error" => "Error",
+        "None" => "None",
+        _ => DefaultLoggingLevel
+    };
 
     private static double NormalizeInterval(double minutes)
     {
