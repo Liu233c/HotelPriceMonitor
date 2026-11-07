@@ -186,7 +186,7 @@
                                                 TextChanged="HotelSearchBox_TextChanged"
                                                 Loaded="HotelSearchBox_Loaded"
                                                 SuggestionChosen="HotelSearchBox_SuggestionChosen"
-                                                QueryIcon="Find" TextMemberPath="Name" DisplayMemberPath="Name"
+                                                QueryIcon="Find"
                                                 UpdateTextOnSelect="True" />
                                 <TextBox x:Name="HotelIdBox" Grid.Column="1" MaxLength="20" InputScope="Number"
                                          BeforeTextChanging="HotelIdBox_BeforeTextChanging"

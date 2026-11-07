@@ -42,6 +42,8 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
     private int _searchVersion;
     private CancellationTokenSource? _hotelSearchCts;
     private bool _isComposingSearch;
+    private Microsoft.UI.Xaml.Controls.TextBox? _hotelSearchTextBox;
+    private readonly Dictionary<string, HotelSuggestion> _hotelSuggestions = new();
     private string _selectedHotelId = "";
     private string _selectedHotelName = "";
 
@@ -621,12 +623,14 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         if (FindVisualChild<Microsoft.UI.Xaml.Controls.TextBox>(box) is not Microsoft.UI.Xaml.Controls.TextBox textBox) return;
 
         _searchBoxWired = true;
+        _hotelSearchTextBox = textBox;
         textBox.TextCompositionStarted += (_, _) => _isComposingSearch = true;
         textBox.TextCompositionEnded += (_, _) =>
         {
             _isComposingSearch = false;
             QueueHotelSearch(box, box.Text.Trim());
         };
+        textBox.LostFocus += (_, _) => _isComposingSearch = false;
     }
 
     private static T? FindVisualChild<T>(DependencyObject root) where T : DependencyObject
@@ -662,6 +666,7 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
 
         if (keyword.Length < 2)
         {
+            _hotelSuggestions.Clear();
             sender.ItemsSource = null;
             sender.IsSuggestionListOpen = false;
             return;
@@ -685,8 +690,27 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
                 await CtripHotelSearchClient.SearchAsync(keyword, 8, cts.Token);
             if (version != _searchVersion || cts.IsCancellationRequested) return;
 
-            sender.ItemsSource = results;
-            sender.IsSuggestionListOpen = results.Count > 0 && !_isComposingSearch;
+            // 输入法组词/输入框失焦时不要替换或展开建议列表，否则 AutoSuggestBox 可能在原生层崩溃。
+            if (_isComposingSearch) return;
+            if (_hotelSearchTextBox?.FocusState == FocusState.Unfocused) return;
+
+            _hotelSuggestions.Clear();
+            var names = new List<string>(results.Count);
+            foreach (HotelSuggestion suggestion in results)
+            {
+                names.Add(suggestion.Name);
+                _hotelSuggestions[suggestion.Name] = suggestion;
+            }
+
+            try
+            {
+                sender.ItemsSource = names;
+                sender.IsSuggestionListOpen = names.Count > 0;
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn("Failed to update hotel suggestions", ex);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -710,7 +734,8 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
 
     private void HotelSearchBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
     {
-        if (args.SelectedItem is HotelSuggestion suggestion)
+        if (args.SelectedItem is string name &&
+            _hotelSuggestions.TryGetValue(name, out HotelSuggestion? suggestion))
         {
             // 选中后把酒店名回填到搜索框，同时把酒店 ID 填到右侧输入框。
             sender.Text = suggestion.Name;
