@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace ctripHotelMonitor.Core;
 
@@ -360,13 +361,31 @@ internal static class AppSettings
         return _json is not null && _json.TryGetValue(key, out JsonElement element) ? element : null;
     }
 
-    private static void StoreIfMissing(string key, object value)
+    private static void StoreIfMissing(string key, string value)
     {
-        if (GetValue(key) is null)
-            Write(key, value);
+        if (GetValue(key) is null) Write(key, value);
     }
 
-    private static void Write(string key, object value)
+    private static void StoreIfMissing(string key, bool value)
+    {
+        if (GetValue(key) is null) Write(key, value);
+    }
+
+    private static void StoreIfMissing(string key, double value)
+    {
+        if (GetValue(key) is null) Write(key, value);
+    }
+
+    private static void Write(string key, string value) =>
+        WriteCore(key, value, JsonSerializer.SerializeToElement(value));
+
+    private static void Write(string key, bool value) =>
+        WriteCore(key, value, JsonSerializer.SerializeToElement(value));
+
+    private static void Write(string key, double value) =>
+        WriteCore(key, value, JsonSerializer.SerializeToElement(value));
+
+    private static void WriteCore(string key, object containerValue, JsonElement jsonValue)
     {
         Initialize();
 
@@ -374,7 +393,7 @@ internal static class AppSettings
         {
             try
             {
-                _container.Values[key] = value;
+                _container.Values[key] = containerValue;
                 return;
             }
             catch (Exception)
@@ -387,7 +406,7 @@ internal static class AppSettings
         }
 
         _json ??= new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-        _json[key] = JsonSerializer.SerializeToElement(value);
+        _json[key] = jsonValue;
         SaveJson();
     }
 
@@ -401,7 +420,8 @@ internal static class AppSettings
             {
                 string? directory = Path.GetDirectoryName(candidate);
                 if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-                File.WriteAllText(candidate, JsonSerializer.Serialize(_json));
+                File.WriteAllText(candidate, JsonSerializer.Serialize(
+                    _json, AppSettingsJsonContext.Default.DictionaryStringJsonElement));
                 _jsonFile = candidate;
                 return;
             }
@@ -414,7 +434,8 @@ internal static class AppSettings
         try
         {
             return File.Exists(path)
-                ? JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(File.ReadAllText(path))
+                ? JsonSerializer.Deserialize(
+                    File.ReadAllText(path), AppSettingsJsonContext.Default.DictionaryStringJsonElement)
                 : null;
         }
         catch (Exception)
@@ -422,4 +443,9 @@ internal static class AppSettings
             return null;
         }
     }
+}
+
+[JsonSerializable(typeof(Dictionary<string, JsonElement>))]
+internal partial class AppSettingsJsonContext : JsonSerializerContext
+{
 }

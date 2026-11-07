@@ -58,12 +58,12 @@ public sealed partial class HistoryPage : Page, ILocalizedPage
     {
         PageTitle.Text = AppLanguage.Get("HistoryTitle.Text");
         ClearButton.Content = AppLanguage.Get("History.ClearButton");
-        HotelColumn.Header = AppLanguage.Get("HistoryHotel.Header");
-        RoomColumn.Header = AppLanguage.Get("HistoryRoom.Header");
-        OldPriceColumn.Header = AppLanguage.Get("HistoryOldPrice.Header");
-        NewPriceColumn.Header = AppLanguage.Get("HistoryNewPrice.Header");
-        DropColumn.Header = AppLanguage.Get("HistoryDrop.Header");
-        RecordedAtColumn.Header = AppLanguage.Get("HistoryRecordedAt.Header");
+        HotelHeader.Text = AppLanguage.Get("HistoryHotel.Header");
+        RoomHeader.Text = AppLanguage.Get("HistoryRoom.Header");
+        OldPriceHeader.Text = AppLanguage.Get("HistoryOldPrice.Header");
+        NewPriceHeader.Text = AppLanguage.Get("HistoryNewPrice.Header");
+        DropHeader.Text = AppLanguage.Get("HistoryDrop.Header");
+        RecordedAtHeader.Text = AppLanguage.Get("HistoryRecordedAt.Header");
         EmptyText.Text = AppLanguage.Get("History.EmptyDrops");
     }
 
@@ -101,6 +101,7 @@ public sealed partial class HistoryPage : Page, ILocalizedPage
     }
 }
 
+[Microsoft.UI.Xaml.Data.Bindable]
 public sealed partial class HistoryRecord
 {
     public string HotelName { get; set; } = string.Empty;

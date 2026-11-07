@@ -14,7 +14,7 @@
   <Identity
     Name="Liu233.ctripHotelMonitor"
     Publisher="CN=CE2F038F-105D-483E-9D2D-7073BAFF1B0C"
-    Version="1.0.0.0" />
+    Version="1.0.2.0" />
 
   <Properties>
     <DisplayName>携程酒店价格监控</DisplayName>
