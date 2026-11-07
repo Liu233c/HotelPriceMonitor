@@ -26,7 +26,6 @@ internal static class AppToast
             var builder = new AppNotificationBuilder()
                 .AddArgument("action", "ToastClick")
                 .AddArgument(ScenarioTag, ScenarioId.ToString())
-                .SetAppLogoOverride(AppLogoUri())
                 .AddText(title)
                 .AddText(message)
                 .AddButton(new AppNotificationButton(AppLanguage.Get("Push.NotificationOpen"))
@@ -51,48 +50,6 @@ internal static class AppToast
     }
 
     public static void NotificationReceived(AppNotificationActivatedEventArgs args) => App.ToForeground();
-
-    private static Uri AppLogoUri()
-    {
-        // 未打包发布不带 Assets 目录：从程序集内嵌资源释放到本地缓存，再作为通知图标。
-        try
-        {
-            using Stream? embedded = typeof(AppToast).Assembly
-                .GetManifestResourceStream("ctripHotelMonitor.ToastLogo.png");
-            if (embedded is not null)
-            {
-                string directory = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "ctripHotelMonitor");
-                Directory.CreateDirectory(directory);
-                string cached = Path.Combine(directory, "toast-logo.png");
-                if (!File.Exists(cached) || new FileInfo(cached).Length == 0)
-                {
-                    using FileStream output = File.Create(cached);
-                    embedded.CopyTo(output);
-                }
-
-                return new Uri("file:///" + cached.Replace('\\', '/'));
-            }
-        }
-        catch (Exception)
-        {
-        }
-
-        string[] candidates =
-        {
-            Path.Combine(AppContext.BaseDirectory, "Assets", "Square150x150Logo.scale-200.png"),
-            Path.Combine(AppContext.BaseDirectory, "Assets", "Square150x150Logo.png"),
-            Path.Combine(AppContext.BaseDirectory, "Assets", "Square44x44Logo.scale-200.png")
-        };
-
-        foreach (string candidate in candidates)
-            if (File.Exists(candidate))
-                return new Uri("file:///" + candidate.Replace('\\', '/'));
-
-        return new Uri("file:///" +
-            Path.Combine(AppContext.BaseDirectory, "ctripHotelMonitor.exe").Replace('\\', '/'));
-    }
 
     private static Uri? RoomImageUri(string? roomImageUrl)
     {

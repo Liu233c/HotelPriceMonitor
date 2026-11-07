@@ -414,8 +414,8 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            string iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
-            if (!File.Exists(iconPath)) return;
+            string iconPath = GetTrayIconPath();
+            if (iconPath.Length == 0) return;
 
             _trayIcon = new SystemTrayIcon(1, iconPath, AppLanguage.Get("Tray.Tooltip"));
             _trayIcon.LeftClick += (_, _) => App.ToForeground();
@@ -426,6 +426,39 @@ public sealed partial class MainWindow : Window
         {
             // 托盘不可用时不影响主窗口与监控功能。
             _trayIcon = null;
+        }
+    }
+
+    /// <summary>
+    /// 未打包发布不再带 Assets 文件夹；优先用目录里的图标，否则从程序集内嵌资源释放到本地缓存。
+    /// </summary>
+    private static string GetTrayIconPath()
+    {
+        string direct = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
+        if (File.Exists(direct)) return direct;
+
+        try
+        {
+            using Stream? embedded = typeof(MainWindow).Assembly
+                .GetManifestResourceStream("ctripHotelMonitor.TrayIcon.ico");
+            if (embedded is null) return "";
+
+            string directory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "ctripHotelMonitor");
+            Directory.CreateDirectory(directory);
+            string cached = Path.Combine(directory, "tray-icon.ico");
+            if (!File.Exists(cached) || new FileInfo(cached).Length == 0)
+            {
+                using FileStream output = File.Create(cached);
+                embedded.CopyTo(output);
+            }
+
+            return cached;
+        }
+        catch (Exception)
+        {
+            return "";
         }
     }
 
