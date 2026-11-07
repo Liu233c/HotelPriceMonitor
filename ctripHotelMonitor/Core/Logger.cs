@@ -56,13 +56,13 @@ internal static class Logger
 
     // Sanitize exception text and diagnostics before they are persisted or copied into a report.
     private static readonly Regex SensitiveHeaderRegex = new(
-        @"(?im)^(?<key>Authorization|Cookie|Set-Cookie)\\s*:\\s*[^\\r\\n]*",
+        @"(?im)^(?<key>Authorization|Cookie|Set-Cookie)\s*:\s*[^\r\n]*",
         RegexOptions.Compiled);
     private static readonly Regex SensitiveJsonRegex = new(
-        @"""(?<prefix>(?:password|passwd|token|secret|cookie|authorization|access_token|refresh_token|api[_-]?key|client[_-]?secret|signature|guid)""\\s*:\\s*)""(?:\\\\.|[^""\\\\])*""",
+        @"""(?<prefix>(?:password|passwd|token|secret|cookie|authorization|access_token|refresh_token|api[_-]?key|client[_-]?secret|signature|guid)""\s*:\s*)""(?:\\.|[^""\\])*""",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex SensitivePairRegex = new(
-        @"(?<key>\\b(?:password|passwd|token|secret|access_token|refresh_token|api[_-]?key|client[_-]?secret|signature|guid)\\b)(?<separator>\\s*[:=]\\s*)(?<value>[^\\s,;&}\\]]+)",
+        @"(?<key>\b(?:password|passwd|token|secret|access_token|refresh_token|api[_-]?key|client[_-]?secret|signature|guid)\b)(?<separator>\s*[:=]\s*)(?<value>[^\s,;&}\]]+)",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static string _errorLogStamp = "";
