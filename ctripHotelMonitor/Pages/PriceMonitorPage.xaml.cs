@@ -35,6 +35,8 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
     private string _displayedLevel = "";
     private string _profileStateKey = "Account.NotSignedIn";
     private int _searchVersion;
+    private CancellationTokenSource? _hotelSearchCts;
+    private bool _isComposingSearch;
     private string _selectedHotelId = "";
     private string _selectedHotelName = "";
 
@@ -409,12 +411,54 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
 
     // ---- 酒店名称搜索（左侧搜索框，选中后自动填入酒店 ID） ----
 
-    private async void HotelSearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    private bool _searchBoxWired;
+
+    private void HotelSearchBox_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (_searchBoxWired || sender is not AutoSuggestBox box) return;
+
+        // AutoSuggestBox 内部的 TextBox 才暴露输入法组词事件；组词期间不能刷新/展开联想列表。
+        if (FindVisualChild<Microsoft.UI.Xaml.Controls.TextBox>(box) is not Microsoft.UI.Xaml.Controls.TextBox textBox) return;
+
+        _searchBoxWired = true;
+        textBox.TextCompositionStarted += (_, _) => _isComposingSearch = true;
+        textBox.TextCompositionEnded += (_, _) =>
+        {
+            _isComposingSearch = false;
+            QueueHotelSearch(box, box.Text.Trim());
+        };
+    }
+
+    private static T? FindVisualChild<T>(DependencyObject root) where T : DependencyObject
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int index = 0; index < count; index++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(root, index);
+            if (child is T match) return match;
+            if (FindVisualChild<T>(child) is T nested) return nested;
+        }
+
+        return null;
+    }
+
+    private void HotelSearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
         if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
 
-        string keyword = sender.Text.Trim();
+        // 输入法组词期间不发起联想、不打开列表，避免打断上屏。
+        if (_isComposingSearch) return;
+
+        QueueHotelSearch(sender, sender.Text.Trim());
+    }
+
+    private void QueueHotelSearch(AutoSuggestBox sender, string keyword)
+    {
         int version = ++_searchVersion;
+
+        _hotelSearchCts?.Cancel();
+        _hotelSearchCts?.Dispose();
+        _hotelSearchCts = null;
 
         if (keyword.Length < 2)
         {
@@ -423,17 +467,29 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
             return;
         }
 
+        var cts = new CancellationTokenSource();
+        _hotelSearchCts = cts;
+        _ = SearchHotelsAsync(sender, keyword, version, cts);
+    }
+
+    private async Task SearchHotelsAsync(
+        AutoSuggestBox sender, string keyword, int version, CancellationTokenSource cts)
+    {
         try
         {
-            // 输入防抖：300ms 内继续输入就丢弃本次请求。
-            await Task.Delay(300);
+            // 输入防抖：350ms 内继续输入就取消本次请求。
+            await Task.Delay(350, cts.Token);
             if (version != _searchVersion) return;
 
-            IReadOnlyList<HotelSuggestion> results = await CtripHotelSearchClient.SearchAsync(keyword, 8);
-            if (version != _searchVersion) return;
+            IReadOnlyList<HotelSuggestion> results =
+                await CtripHotelSearchClient.SearchAsync(keyword, 8, cts.Token);
+            if (version != _searchVersion || cts.IsCancellationRequested) return;
 
             sender.ItemsSource = results;
-            sender.IsSuggestionListOpen = results.Count > 0;
+            sender.IsSuggestionListOpen = results.Count > 0 && !_isComposingSearch;
+        }
+        catch (OperationCanceledException)
+        {
         }
         catch (Exception)
         {
@@ -442,6 +498,13 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
                 sender.ItemsSource = null;
                 sender.IsSuggestionListOpen = false;
             }
+        }
+        finally
+        {
+            if (ReferenceEquals(_hotelSearchCts, cts))
+                _hotelSearchCts = null;
+
+            cts.Dispose();
         }
     }
 
@@ -955,6 +1018,34 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
     /// 一次性生成价格方案行。放在 Loaded 里而不是 ItemsControl，是为了让内容在展开动画前就完成布局，
     /// 避免动画先用空高度展开、随后才补上内容的闪烁。
     /// </summary>
+    private void RoomImageFlip_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FlipView flip) return;
+
+        // FlipView 的圆角关掉后，模板里的左右翻页按钮也会变成直角；
+        // 这里单独给按钮补回圆角，不影响图片内容。
+        DispatcherQueue.TryEnqueue(() => SetFlipViewButtonCorners(flip));
+    }
+
+    private void RoomImageFlip_PointerEntered(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        if (sender is FlipView flip)
+            DispatcherQueue.TryEnqueue(() => SetFlipViewButtonCorners(flip));
+    }
+
+    private static void SetFlipViewButtonCorners(DependencyObject root)
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int index = 0; index < count; index++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(root, index);
+            if (child is Button button)
+                button.CornerRadius = new CornerRadius(4);
+
+            SetFlipViewButtonCorners(child);
+        }
+    }
+
     private void OfferHost_Loaded(object sender, RoutedEventArgs e)
     {
         if (sender is not StackPanel host || host.Children.Count > 0) return;

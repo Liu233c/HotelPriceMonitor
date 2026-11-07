@@ -8,31 +8,56 @@
         <DataTemplate x:Key="RoomCardTemplate" x:DataType="local:RoomGroupItem">
             <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1" CornerRadius="8,8,0,0"
+                    BorderThickness="1" CornerRadius="8" MinWidth="0"
                     HorizontalAlignment="Stretch" VerticalAlignment="Top">
                 <StackPanel>
-                    <Grid Height="188">
+                    <Grid Height="188" MinWidth="0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="1*" />
                             <ColumnDefinition Width="1.25*" />
                         </Grid.ColumnDefinitions>
-                        <Border Background="{ThemeResource CardStrokeColorDefaultBrush}">
+                        <Border MinWidth="0" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
                             <Grid>
-                                <FlipView ItemsSource="{x:Bind Images}" Background="Transparent"
+                                <FlipView MinWidth="0" CornerRadius="0" Loaded="RoomImageFlip_Loaded"
+                                          PointerEntered="RoomImageFlip_PointerEntered"
+                                          ItemsSource="{x:Bind Images}" Background="Transparent"
                                           BorderThickness="0"
                                           HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                                    <FlipView.ItemContainerStyle>
+                                        <Style TargetType="FlipViewItem">
+                                            <!-- 默认 FlipViewItem 带圆角，右侧交界会被削圆；换成无圆角的纯内容容器 -->
+                                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                                            <Setter Property="Padding" Value="0" />
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="FlipViewItem">
+                                                        <ContentPresenter Content="{TemplateBinding Content}"
+                                                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                                          HorizontalAlignment="Stretch"
+                                                                          VerticalAlignment="Stretch" />
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </FlipView.ItemContainerStyle>
                                     <FlipView.ItemTemplate>
                                         <DataTemplate>
                                             <Image Source="{Binding}" Stretch="UniformToFill" />
                                         </DataTemplate>
                                     </FlipView.ItemTemplate>
                                 </FlipView>
-                                <!-- 用同色圆角遮罩盖住左上角，保持卡片顶部圆角；底部为直角 -->
+
                                 <Path Fill="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                       Data="M0,0 L8,0 A8,8 0 0 0 0,8 Z"
                                       Width="8" Height="8"
                                       HorizontalAlignment="Left" VerticalAlignment="Top"
                                       IsHitTestVisible="False" />
+
+                                <!-- 图片右边缘与信息区之间用一条直线分隔，明确这里是直角交界 -->
+                                <Rectangle Width="1" HorizontalAlignment="Right" VerticalAlignment="Stretch"
+                                           Fill="{ThemeResource CardStrokeColorDefaultBrush}"
+                                           IsHitTestVisible="False" />
                             </Grid>
                         </Border>
                         <StackPanel Grid.Column="1" Padding="16" Spacing="8" VerticalAlignment="Center">
@@ -48,8 +73,8 @@
                     <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
                     <!-- 房型级折叠保留原来的 Expander；每个价格方案内部的细节政策再用 Reasoning 折叠 -->
                     <Expander Header="{x:Bind OfferHeader}" IsExpanded="False"
-                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                              CornerRadius="0">
+                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" MinWidth="0"
+                              CornerRadius="0,0,8,8">
                         <!--
                             价格方案行在 Loaded 里一次性生成（见 OfferHost_Loaded）。
                             不用 ItemsControl：容器要到展开动画过程中才创建，动画会以 0 高度/陈旧高度为目标，
@@ -157,6 +182,7 @@
                                 <!-- 左侧：酒店名称搜索，选中后自动填入右侧酒店 ID -->
                                 <AutoSuggestBox x:Name="HotelSearchBox" Grid.Column="0"
                                                 TextChanged="HotelSearchBox_TextChanged"
+                                                Loaded="HotelSearchBox_Loaded"
                                                 SuggestionChosen="HotelSearchBox_SuggestionChosen"
                                                 QueryIcon="Find" TextMemberPath="Name" DisplayMemberPath="Name"
                                                 UpdateTextOnSelect="True" />
