@@ -188,7 +188,9 @@
                                                 SuggestionChosen="HotelSearchBox_SuggestionChosen"
                                                 QueryIcon="Find" TextMemberPath="Name" DisplayMemberPath="Name"
                                                 UpdateTextOnSelect="True" />
-                                <TextBox x:Name="HotelIdBox" Grid.Column="1" MaxLength="20" TextChanged="HotelIdBox_TextChanged" />
+                                <TextBox x:Name="HotelIdBox" Grid.Column="1" MaxLength="20" InputScope="Number"
+                                         BeforeTextChanging="HotelIdBox_BeforeTextChanging"
+                                         TextChanged="HotelIdBox_TextChanged" />
                             </Grid>
                         </StackPanel>
 
@@ -333,6 +335,7 @@
                     <dev:SettingsCard x:Name="ExpectedPriceCard" Header="预期价格">
                         <dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8C7;" /></dev:SettingsCard.HeaderIcon>
                         <NumberBox x:Name="ExpectedPriceBox" Width="120" Minimum="0" SmallChange="10"
+                                   ValidationMode="InvalidInputOverwritten"
                                    SpinButtonPlacementMode="Compact" ValueChanged="ExpectedPriceBox_ValueChanged" />
                     </dev:SettingsCard>
                     <dev:SettingsCard x:Name="PushSettingsCard" Header="推送设置" IsClickEnabled="True"
@@ -347,6 +350,8 @@
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <!-- 单位为分钟，支持两位小数（例如 10 / 0.5 / 2.25）。 -->
                             <TextBox x:Name="IntervalBox" Width="80" Text="10" InputScope="Number"
+                                     BeforeTextChanging="IntervalBox_BeforeTextChanging"
+                                     GotFocus="IntervalBox_GotFocus"
                                      TextChanged="IntervalBox_TextChanged" LostFocus="IntervalBox_LostFocus" />
                             <TextBlock x:Name="IntervalUnitText" VerticalAlignment="Center"
                                        Style="{StaticResource BodyTextBlockStyle}"
@@ -364,6 +369,10 @@
                 </StackPanel>
             </Grid>
         </Grid>
+
+        <TeachingTip x:Name="IntervalRiskTip" Target="{x:Bind IntervalBox}"
+                     IsOpen="False" PreferredPlacement="Bottom"
+                     IsLightDismissEnabled="False" />
     </Grid>
 </Page>
 

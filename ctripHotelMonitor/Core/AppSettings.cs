@@ -34,7 +34,7 @@ internal static class AppSettings
 
     private const string DefaultTheme = "Default";
     private const string DefaultLanguage = "zh-CN";
-    private const double DefaultIntervalMinutes = 0.2;
+    private const double DefaultIntervalMinutes = 10;
     private const int DefaultGotifyPriority = 5;
     private const int DefaultWindowWidth = 1600;
     private const int DefaultWindowHeight = 1060;

@@ -410,6 +410,9 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         IntervalCard.Header = AppLanguage.Get("IntervalCard.Header");
         IntervalCard.Description = AppLanguage.Get("IntervalCard.Description");
         IntervalUnitText.Text = AppLanguage.Get("IntervalCard.Unit");
+        IntervalRiskTip.Title = AppLanguage.Get("IntervalRiskTip.Title");
+        IntervalRiskTip.Subtitle = AppLanguage.Get("IntervalRiskTip.Subtitle");
+        IntervalRiskTip.CloseButtonContent = AppLanguage.Get("IntervalRiskTip.Close");
         JitterCard.Header = AppLanguage.Get("JitterCard.Header");
         JitterCard.Description = AppLanguage.Get("JitterCard.Description");
         MonitorSwitchCard.Header = AppLanguage.Get("Price.MonitorSwitchHeader");
@@ -794,14 +797,38 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
             mainWindow.NavigateToPush();
     }
 
+    private void HotelIdBox_BeforeTextChanging(Microsoft.UI.Xaml.Controls.TextBox sender, TextBoxBeforeTextChangingEventArgs args)
+    {
+        args.Cancel = args.NewText.Any(c => !char.IsAsciiDigit(c));
+    }
+
+    private void IntervalBox_BeforeTextChanging(Microsoft.UI.Xaml.Controls.TextBox sender, TextBoxBeforeTextChangingEventArgs args)
+    {
+        // 允许空值、整数、最多两位小数（例如 10 / 0.5 / 2.25）。
+        args.Cancel = !System.Text.RegularExpressions.Regex.IsMatch(
+            args.NewText, @"^\d*(\.\d{0,2})?$");
+    }
+
+    private void IntervalBox_GotFocus(object sender, RoutedEventArgs e)
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (IntervalBox.FocusState != FocusState.Unfocused)
+                IntervalRiskTip.IsOpen = true;
+        });
+    }
+
     private void IntervalBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (TryGetInterval(out double minutes))
             AppSettings.SaveIntervalMinutes(minutes);
     }
 
-    private void IntervalBox_LostFocus(object sender, RoutedEventArgs e) =>
+    private void IntervalBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        IntervalRiskTip.IsOpen = false;
         IntervalBox.Text = FormatInterval(AppSettings.IntervalMinutes);
+    }
 
     /// <summary>解析输入的分钟数（支持两位小数）；超出范围或非法输入时不保存。</summary>
     private bool TryGetInterval(out double minutes)

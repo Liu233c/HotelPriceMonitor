@@ -765,4 +765,13 @@
   <data name="TestErrorButton.Content" xml:space="preserve">
     <value>测试提醒</value>
   </data>
+  <data name="IntervalRiskTip.Title" xml:space="preserve">
+    <value>检测间隔提醒</value>
+  </data>
+  <data name="IntervalRiskTip.Subtitle" xml:space="preserve">
+    <value>间隔太短可能触发携程风控，建议不低于 1 分钟。</value>
+  </data>
+  <data name="IntervalRiskTip.Close" xml:space="preserve">
+    <value>知道了</value>
+  </data>
 </root>

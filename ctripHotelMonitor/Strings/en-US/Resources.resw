@@ -618,4 +618,13 @@
   <data name="TestErrorCard.Header" xml:space="preserve"><value>Test error alert</value></data>
   <data name="TestErrorCard.Description" xml:space="preserve"><value>Deliberately throw an unhandled error to check the full log and GitHub report dialog</value></data>
   <data name="TestErrorButton.Content" xml:space="preserve"><value>Test alert</value></data>
+  <data name="IntervalRiskTip.Title" xml:space="preserve">
+    <value>Check interval</value>
+  </data>
+  <data name="IntervalRiskTip.Subtitle" xml:space="preserve">
+    <value>A very short interval may trigger Ctrip risk controls. Keep at least 1 minute.</value>
+  </data>
+  <data name="IntervalRiskTip.Close" xml:space="preserve">
+    <value>Got it</value>
+  </data>
 </root>
