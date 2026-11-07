@@ -453,6 +453,9 @@
   <data name="PushSelectFile" xml:space="preserve">
     <value>选择文件</value>
   </data>
+  <data name="PushResetSound" xml:space="preserve">
+    <value>重置</value>
+  </data>
   <data name="PushEnabled" xml:space="preserve">
     <value>开启</value>
   </data>

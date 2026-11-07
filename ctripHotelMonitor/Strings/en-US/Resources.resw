@@ -468,6 +468,9 @@
   <data name="PushSelectFile" xml:space="preserve">
     <value>Choose file</value>
   </data>
+  <data name="PushResetSound" xml:space="preserve">
+    <value>Reset</value>
+  </data>
   <data name="PushEnabled" xml:space="preserve">
     <value>On</value>
   </data>

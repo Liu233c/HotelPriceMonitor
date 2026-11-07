@@ -65,6 +65,7 @@ public sealed partial class PushPage : Page, ILocalizedPage
         SoundCard.Header = AppLanguage.Get("PushSound.Header");
         SoundCard.Description = AppLanguage.Get("PushSound.Description");
         SelectFileButton.Content = AppLanguage.Get("PushSelectFile");
+        ResetSoundButton.Content = AppLanguage.Get("PushResetSound");
         TestLocalNotificationButton.Content = AppLanguage.Get("PushTestWindows");
         GotifyHeading.Text = AppLanguage.Get("PushGotifyHeading.Text");
         GotifyNotifyCard.Header = AppLanguage.Get("PushGotifyNotification.Header");
@@ -85,9 +86,11 @@ public sealed partial class PushPage : Page, ILocalizedPage
 
     private void ShowSoundFileName(string path)
     {
-        SoundFileName.Text = string.IsNullOrEmpty(path)
-            ? AppLanguage.Get("PushNoSound")
-            : Path.GetFileName(path);
+        bool hasSound = !string.IsNullOrEmpty(path);
+        SoundFileName.Text = hasSound
+            ? Path.GetFileName(path)
+            : AppLanguage.Get("PushNoSound");
+        ResetSoundButton.IsEnabled = hasSound;
     }
 
     // ---- 系统通知与提示音（自动保存） ----
@@ -121,6 +124,13 @@ public sealed partial class PushPage : Page, ILocalizedPage
 
         AppSettings.SaveAlertSoundPath(file.Path);
         ShowSoundFileName(file.Path);
+    }
+
+    private void ResetSoundButton_Click(object sender, RoutedEventArgs e)
+    {
+        AppSettings.SaveAlertSoundPath("");
+        DisposeMediaPlayer();
+        ShowSoundFileName("");
     }
 
     private void TestLocalNotificationButton_Click(object sender, RoutedEventArgs e)

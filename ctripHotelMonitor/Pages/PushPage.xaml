@@ -7,7 +7,7 @@
     <TextBlock x:Name="LocalNotificationHeading" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,0" />
     <dev:SettingsCard x:Name="SystemNotificationCard" Margin="0,8,0,0"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xEA8F;" /></dev:SettingsCard.HeaderIcon><ToggleSwitch x:Name="UseNotification" Toggled="UseNotification_Toggled" /></dev:SettingsCard>
     <dev:SettingsCard x:Name="SoundCard" Margin="0,2,0,0"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8D6;" /></dev:SettingsCard.HeaderIcon>
-     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock x:Name="SoundFileName" MaxWidth="280" Margin="0,-2,0,0" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"/><Button x:Name="SelectFileButton" Click="SelectFileButton_Click" /></StackPanel>
+     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock x:Name="SoundFileName" MaxWidth="280" Margin="0,-2,0,0" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"/><Button x:Name="SelectFileButton" Click="SelectFileButton_Click" /><Button x:Name="ResetSoundButton" Click="ResetSoundButton_Click" /></StackPanel>
     </dev:SettingsCard>
     <TextBlock x:Name="GotifyHeading" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,0" />
                 <dev:SettingsCard x:Name="GotifyNotifyCard" Margin="0,8,0,0">
