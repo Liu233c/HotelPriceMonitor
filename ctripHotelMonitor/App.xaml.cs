@@ -6,6 +6,9 @@ using Microsoft.Windows.AppLifecycle;
 using Microsoft.Windows.AppNotifications;
 using System;
 using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
 
 namespace ctripHotelMonitor
 {
@@ -34,15 +37,25 @@ namespace ctripHotelMonitor
         /// </summary>
         public App()
         {
-            // 尽早接管未处理异常：记录完整日志并弹窗提示用户到 GitHub 上报。
-            ErrorReporter.Install(this);
+            try
+            {
+                if (Environment.GetEnvironmentVariable("CTRIP_TEST_STARTUP_FAILURE") == "1")
+                    throw new InvalidOperationException("启动测试：外层异常", new InvalidOperationException("启动测试：内层异常"));
 
-            CtripSession.Load();
+                // 尽早接管未处理异常：记录完整日志并弹窗提示用户到 GitHub 上报。
+                ErrorReporter.Install(this);
 
+                CtripSession.Load();
 
-            AppDomain.CurrentDomain.ProcessExit += (_, _) => SharedNotifications.Unregister();
+                AppDomain.CurrentDomain.ProcessExit += (_, _) => SharedNotifications.Unregister();
 
-            InitializeComponent();
+                InitializeComponent();
+            }
+            catch (Exception ex)
+            {
+                // 此时 WinUI 可能尚未初始化完成，只能用原生 MessageBox 报错。
+                ShowStartupFailure(ex);
+            }
         }
 
         /// <summary>
@@ -51,7 +64,15 @@ namespace ctripHotelMonitor
         /// <param name="args">Details about the launch request and process.</param>
         protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
         {
-            _window = new MainWindow();
+            try
+            {
+                _window = new MainWindow();
+            }
+            catch (Exception ex)
+            {
+                ShowStartupFailure(ex);
+                return;
+            }
 
             // 先让窗口显出来，再做激活参数检查，缩短可交互时间。
             _window.Activate();
@@ -72,6 +93,99 @@ namespace ctripHotelMonitor
                 }
             }
         }
+
+        /// <summary>
+        /// XAML/窗口初始化失败时用 user32 原生 MessageBox 报错；此时 WinUI 可能尚未初始化，不能使用 ContentDialog。
+        /// 弹窗会带上完整异常链和堆栈首帧，便于用户截图上报（TypeInitializationException 本身不包含失败类型）。
+        /// </summary>
+        private static void ShowStartupFailure(Exception exception)
+        {
+            try { Logger.Error("Startup failure", exception); } catch (Exception) { }
+
+            string logPath = "";
+            try { logPath = Logger.SessionLogPath; } catch (Exception) { }
+
+            // 启动早期 Logger 本身也可能不可用；用最原始的 File API 再落一份，
+            // 保证用户至少能看到一条非空启动失败日志。
+            string fallbackLog = WriteFallbackStartupLog(exception);
+            if (string.IsNullOrEmpty(logPath)) logPath = fallbackLog;
+
+            string message = BuildStartupFailureText(exception, logPath);
+            if (!string.IsNullOrEmpty(fallbackLog))
+                message += "\n启动失败日志：" + fallbackLog;
+
+            try
+            {
+                int result = MessageBoxW(IntPtr.Zero, message, "ctripHotelMonitor 启动失败", 0x00000010 | 0x00040000 | 0x00010000);
+                try { Logger.Info($"Startup failure dialog closed, result={result}, lastError={Marshal.GetLastWin32Error()}"); } catch (Exception) { }
+            }
+            catch (Exception)
+            {
+            }
+
+            Environment.Exit(1);
+        }
+
+        /// <summary>Logger 不可用时的最后兜底日志，不依赖任何静态初始化。</summary>
+        private static string WriteFallbackStartupLog(Exception exception)
+        {
+            try
+            {
+                string directory = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "ctripHotelMonitor", "Logs");
+                Directory.CreateDirectory(directory);
+                string path = Path.Combine(directory, $"startup-failure-{DateTime.Now:yyyyMMdd-HHmmss}.log");
+                File.AppendAllText(path,
+                    $"Time: {DateTimeOffset.Now:O}\r\nOS: {Environment.OSVersion}\r\n{exception}\r\n",
+                    new System.Text.UTF8Encoding(false));
+                return path;
+            }
+            catch (Exception)
+            {
+                return "";
+            }
+        }
+
+        /// <summary>把异常链（最外层 → InnerException）、HResult、堆栈首帧、系统版本和日志路径拼成可截图的文本。</summary>
+        private static string BuildStartupFailureText(Exception exception, string logPath)
+        {
+            var builder = new StringBuilder();
+            builder.AppendLine("应用启动失败：");
+            builder.AppendLine();
+
+            int depth = 0;
+            for (Exception? current = exception; current is not null && depth < 5; current = current.InnerException, depth++)
+            {
+                if (depth > 0) builder.Append("---> ");
+                builder.Append(current.GetType().FullName);
+                if (current.HResult != 0)
+                    builder.Append(" (0x").Append(current.HResult.ToString("X8")).Append(')');
+                builder.AppendLine();
+                builder.AppendLine(current.Message);
+
+                if (!string.IsNullOrWhiteSpace(current.StackTrace))
+                {
+                    foreach (string frame in current.StackTrace
+                                 .Split('\n')
+                                 .Where(line => !string.IsNullOrWhiteSpace(line))
+                                 .Take(4))
+                        builder.AppendLine(frame.TrimEnd());
+                }
+
+                builder.AppendLine();
+            }
+
+            builder.Append("系统：").AppendLine(Environment.OSVersion.VersionString);
+            if (!string.IsNullOrEmpty(logPath)) builder.Append("日志：").AppendLine(logPath);
+
+            string text = builder.ToString().TrimEnd();
+            const int maxLength = 3500;
+            return text.Length > maxLength ? text[..maxLength] + "\n…" : text;
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
 
         /// <summary>把主窗口唤到前台（与示例一致，用 CsWin32 生成的 SwitchToThisWindow）。</summary>
         public static void ToForeground()

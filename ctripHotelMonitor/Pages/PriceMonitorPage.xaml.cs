@@ -4,6 +4,7 @@ using ctripHotelMonitor.Push;
 using DevWinUI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -484,9 +485,42 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         ApplyLanguage();
     }
 
-    /// <summary>未登录时在右上角显示“去登录”，登录后隐藏。</summary>
-    private void UpdateLoginButtonState() =>
+    /// <summary>未登录时在右上角显示“去登录”，登录后隐藏；查询卡片整体禁用。</summary>
+    private void UpdateLoginButtonState()
+    {
         LoginButton.Visibility = CtripSession.IsSignedIn ? Visibility.Collapsed : Visibility.Visible;
+        UpdateQueryCardEnabled();
+    }
+
+    private void UpdateQueryCardEnabled()
+    {
+        bool signedIn = CtripSession.IsSignedIn;
+        HotelSearchBox.IsEnabled = signedIn;
+        HotelIdBox.IsEnabled = signedIn;
+        CheckInPicker.IsEnabled = signedIn;
+        CheckOutPicker.IsEnabled = signedIn;
+        FetchButton.IsEnabled = signedIn;
+        MonitorToggle.IsEnabled = signedIn;
+        QueryCardOverlay.Visibility = signedIn ? Visibility.Collapsed : Visibility.Visible;
+        if (signedIn)
+            LoginPromptTip.IsOpen = false;
+        else
+            HotelSearchBox.IsSuggestionListOpen = false;
+    }
+
+    private void QueryCardOverlay_Tapped(object sender, TappedRoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (CtripSession.IsSignedIn) return;
+        LoginPromptTip.IsOpen = true;
+    }
+
+    private void LoginPromptTip_ActionButtonClick(TeachingTip sender, object args)
+    {
+        sender.IsOpen = false;
+        if (Application.Current is App app && app.MainWindow is MainWindow mainWindow)
+            mainWindow.NavigateToAccount();
+    }
 
     private void LoginButton_Click(object sender, RoutedEventArgs e)
     {

@@ -30,7 +30,9 @@
     <AppxBundle>Never</AppxBundle>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(PublishAot)' == 'true'">
+  <ItemGroup Condition="'$(PublishAot)' == 'true' or '$(PublishTrimmed)' == 'true'">
+    <TrimmerRootAssembly Include="ctripHotelMonitor" />
+    <TrimmerRootAssembly Include="Microsoft.WinUI" />
     <TrimmerRootAssembly Include="DevWinUI" />
     <TrimmerRootAssembly Include="DevWinUI.Base" />
   </ItemGroup>
@@ -106,9 +108,19 @@
   <PropertyGroup>
     <PublishReadyToRun Condition="'$(Configuration)' == 'Debug'">False</PublishReadyToRun>
     <PublishReadyToRun Condition="'$(Configuration)' != 'Debug' and '$(PackageBuild)' != 'true'">True</PublishReadyToRun>
-    <PublishTrimmed Condition="'$(Configuration)' == 'Debug'">False</PublishTrimmed>
-    <PublishTrimmed Condition="'$(Configuration)' != 'Debug' and '$(PackageBuild)' != 'true'">True</PublishTrimmed>
-    <SupportedOSPlatformVersion>10.0.18362.0</SupportedOSPlatformVersion>
+    <!--
+      WinUI 3 的 XAML 运行时需要完整的 WinRT 类型元数据与类型转换器（例如把
+      ResourceDictionary.Source 的字符串转换成 Windows.Foundation.Uri）。
+      IL 裁剪会删掉这些只有 XAML 解析器才会用到的类型，表现为部分机器启动时抛
+      XamlParseException，或被包装成 TypeInitializationException（见
+      https://github.com/microsoft/microsoft-ui-xaml/issues/10020）。
+      Native AOT 会隐式开启裁剪，同样不安全。
+      因此默认关闭裁剪与 AOT；如确需尝试，请显式传 -p:PublishTrimmed=true -p:PublishAot=true
+      并在多台未安装开发环境的机器上验证。
+    -->
+    <PublishTrimmed>False</PublishTrimmed>
+    <PublishAot Condition="'$(PublishAot)' == ''">False</PublishAot>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
     <PackageIcon>Comment.png</PackageIcon>
   </PropertyGroup>

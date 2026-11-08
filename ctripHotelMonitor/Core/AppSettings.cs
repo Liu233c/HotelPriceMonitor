@@ -1,4 +1,3 @@
-using Microsoft.Windows.Storage;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -53,14 +52,20 @@ internal static class AppSettings
 
     private static readonly string PortableSettingsFile = Path.Combine(AppContext.BaseDirectory, "settings.json");
 
-    private static ApplicationDataContainer? _container;
     private static string? _jsonFile;
     private static Dictionary<string, JsonElement>? _json;
     private static bool _initialized;
 
     static AppSettings()
     {
-        Load();
+        try
+        {
+            Load();
+        }
+        catch (Exception)
+        {
+            // 设置存储/Windows App SDK 不可用时保持默认值，不能让类型初始化把整个应用带崩。
+        }
     }
 
     public static string Theme { get; private set; } = DefaultTheme;
@@ -272,53 +277,12 @@ internal static class AppSettings
         if (_initialized) return;
         _initialized = true;
 
-        // 1) Windows App SDK 推荐的 ApplicationData（未打包应用需要发布者/产品名）。
-        try
-        {
-            _container = ApplicationData.GetForUnpackaged("Liu-2", "ctripHotelMonitor").LocalSettings;
-            ImportLegacyJsonIfEmpty();
-            return;
-        }
-        catch (Exception) { }
-
-        try
-        {
-            _container = ApplicationData.GetDefault().LocalSettings;
-            ImportLegacyJsonIfEmpty();
-            return;
-        }
-        catch (Exception) { }
-
-        // 2) 退回 JSON 文件，优先 %LOCALAPPDATA%，不可写时放在应用目录。
+        // 不使用 Windows App SDK ApplicationData：部分系统/AOT 环境下该类型初始化会失败，
+        // 设置统一落到 JSON，保证启动阶段不会因设置存储抛 TypeInitializationException。
         _json = ReadJson(LocalSettingsFile) ?? ReadJson(PortableSettingsFile) ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         _jsonFile = LocalSettingsFile;
     }
 
-    /// <summary>首次使用 LocalSettings 时，把旧版 JSON 设置文件里的值搬过来（只搬一次）。</summary>
-    private static void ImportLegacyJsonIfEmpty()
-    {
-        if (_container is null) return;
-        try { if (_container.Values.ContainsKey(ThemeKey)) return; }
-        catch (Exception) { return; }
-
-        Dictionary<string, JsonElement>? legacy = ReadJson(LocalSettingsFile) ?? ReadJson(PortableSettingsFile);
-        if (legacy is null) return;
-
-        foreach (KeyValuePair<string, JsonElement> item in legacy)
-        {
-            object? value = item.Value.ValueKind switch
-            {
-                JsonValueKind.String => item.Value.GetString(),
-                JsonValueKind.Number when item.Value.TryGetInt32(out int number) => number,
-                JsonValueKind.True => true,
-                JsonValueKind.False => false,
-                _ => null
-            };
-
-            if (value is null) continue;
-            try { _container.Values[item.Key] = value; } catch (Exception) { }
-        }
-    }
     private static string? GetString(string key) => GetValue(key) switch
     {
         string text => text,
@@ -352,12 +316,6 @@ internal static class AppSettings
     {
         Initialize();
 
-        if (_container is not null)
-        {
-            try { return _container.Values.TryGetValue(key, out object? value) ? value : null; }
-            catch (Exception) { return null; }
-        }
-
         return _json is not null && _json.TryGetValue(key, out JsonElement element) ? element : null;
     }
 
@@ -389,26 +347,11 @@ internal static class AppSettings
     {
         Initialize();
 
-        if (_container is not null)
-        {
-            try
-            {
-                _container.Values[key] = containerValue;
-                return;
-            }
-            catch (Exception)
-            {
-                // 写入失败时退回文件，避免设置丢失。
-                _container = null;
-                _jsonFile ??= LocalSettingsFile;
-                _json ??= ReadJson(_jsonFile) ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-            }
-        }
-
         _json ??= new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         _json[key] = jsonValue;
         SaveJson();
     }
+
 
     private static void SaveJson()
     {

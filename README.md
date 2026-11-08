@@ -203,8 +203,24 @@ msbuild .\ctripHotelMonitor\ctripHotelMonitor.csproj `
 
 项目自带两个发布配置：
 
-- `ReleaseSelfContained.pubxml`：Windows App SDK 自包含，体积较大，无需预装运行时
-- `ReleaseFrameworkDependent.pubxml`：依赖系统安装的 Windows App Runtime，体积较小
+- `ReleaseSelfContained.pubxml`：推荐。`.NET` 运行时和 Windows App SDK 都随应用输出，目标机器无需预装运行时
+- `ReleaseFrameworkDependent.pubxml`：体积小，但要求目标机器已安装 Windows App Runtime 2.6 与 .NET 10 运行时；缺少任一运行时会**在进入托管代码前直接退出**（没有日志、也没有错误弹窗）
+
+发布时请不要开启裁剪或 Native AOT，项目默认已关闭：
+
+```xml
+<PublishTrimmed>false</PublishTrimmed>
+<PublishAot>false</PublishAot>
+<PublishSingleFile>false</PublishSingleFile>
+```
+
+> WinUI 3 的 XAML 解析依赖完整的 WinRT 类型元数据与内置类型转换器（例如把
+> `ResourceDictionary.Source` 的字符串转换成 `Windows.Foundation.Uri`）。
+> IL 裁剪会删掉这些只在 XAML 里用到的类型，导致部分机器启动时抛
+> `XamlParseException`，或被包装成 `TypeInitializationException`
+> （参考 [microsoft-ui-xaml#10020](https://github.com/microsoft/microsoft-ui-xaml/issues/10020)）。
+> 因此本项目默认不裁剪、不使用 Native AOT；发布产物必须拷贝**整个文件夹**，
+> 只拷 `ctripHotelMonitor.exe` 会因为缺少同目录的 `.pri`、`Microsoft.UI.Xaml` 等资源而启动失败。
 
 
 ## 项目结构

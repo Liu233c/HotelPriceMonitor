@@ -211,6 +211,11 @@
                             <Button x:Name="FetchButton" HorizontalAlignment="Stretch" Click="FetchButton_Click" />
                             <ToggleButton x:Name="MonitorToggle" HorizontalAlignment="Stretch" Click="MonitorToggle_Click" />
                         </dev:ElementGroup>
+
+                        <!-- 未登录时覆盖整个查询表单：拦截点击并弹出登录引导 -->
+                        <Grid x:Name="QueryCardOverlay" Grid.RowSpan="4" Grid.ColumnSpan="6"
+                              Background="Transparent" Visibility="Collapsed"
+                              Tapped="QueryCardOverlay_Tapped" />
                     </Grid>
                 </Border>
 
@@ -373,6 +378,11 @@
         <TeachingTip x:Name="IntervalRiskTip" Target="{x:Bind IntervalBox}"
                      IsOpen="False" PreferredPlacement="Bottom"
                      IsLightDismissEnabled="False" />
+
+        <TeachingTip x:Name="LoginPromptTip" Target="{x:Bind QueryCard}"
+                     IsOpen="False" PreferredPlacement="Bottom"
+                     IsLightDismissEnabled="True"
+                     ActionButtonClick="LoginPromptTip_ActionButtonClick" />
     </Grid>
 </Page>
 
