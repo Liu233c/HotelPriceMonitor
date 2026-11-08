@@ -416,6 +416,10 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         IntervalRiskTip.Title = AppLanguage.Get("IntervalRiskTip.Title");
         IntervalRiskTip.Subtitle = AppLanguage.Get("IntervalRiskTip.Subtitle");
         IntervalRiskTip.CloseButtonContent = AppLanguage.Get("IntervalRiskTip.Close");
+        LoginPromptTip.Title = AppLanguage.Get("LoginPromptTip.Title");
+        LoginPromptTip.Subtitle = AppLanguage.Get("LoginPromptTip.Subtitle");
+        LoginPromptTip.ActionButtonContent = AppLanguage.Get("LoginPromptTip.Action");
+        LoginPromptTip.CloseButtonContent = AppLanguage.Get("LoginPromptTip.Close");
         JitterCard.Header = AppLanguage.Get("JitterCard.Header");
         JitterCard.Description = AppLanguage.Get("JitterCard.Description");
         MonitorSwitchCard.Header = AppLanguage.Get("Price.MonitorSwitchHeader");

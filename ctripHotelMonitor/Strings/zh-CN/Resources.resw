@@ -505,7 +505,7 @@
     <value>明文</value>
   </data>
   <data name="Price.HotelSearchPlaceholder" xml:space="preserve">
-    <value>搜索酒店名称，选中自动填入酒店名与 ID</value>
+    <value>搜索酒店名称，选中自动填入 ID</value>
   </data>
   <data name="Price.MonitorOn" xml:space="preserve">
     <value>开启监控</value>
@@ -772,5 +772,17 @@
   </data>
   <data name="IntervalRiskTip.Close" xml:space="preserve">
     <value>知道了</value>
+  </data>
+  <data name="LoginPromptTip.Title" xml:space="preserve">
+    <value>需要登录</value>
+  </data>
+  <data name="LoginPromptTip.Subtitle" xml:space="preserve">
+    <value>登录携程后才能搜索酒店、获取房型并开启监控。</value>
+  </data>
+  <data name="LoginPromptTip.Action" xml:space="preserve">
+    <value>去登录</value>
+  </data>
+  <data name="LoginPromptTip.Close" xml:space="preserve">
+    <value>关闭</value>
   </data>
 </root>
