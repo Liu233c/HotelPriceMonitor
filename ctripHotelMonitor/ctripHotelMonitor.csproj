@@ -78,6 +78,7 @@
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2957" />
     <!-- 通知实现参照官方示例 CsUnpackagedAppNotifications -->
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.6.5" />
+    <PackageReference Include="System.Security.Permissions" Version="8.0.0" />
     <PackageReference Include="Microsoft.Windows.CsWin32" Version="0.3.367">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -132,5 +133,25 @@
     <PublishAot>false</PublishAot>
     <PublishProfile></PublishProfile>
   </PropertyGroup>
+
+  <Target Name="RemoveAiMlFromMsixPayload" BeforeTargets="_ComputeAppxPackagePayload;_GenerateAppxPackage" Condition="'$(PackageBuild)' == 'true'">
+    <ItemGroup>
+      <AiMlPayload Include="$(OutDir)onnxruntime.dll" />
+      <AiMlPayload Include="$(OutDir)DirectML.dll" />
+      <AiMlPayload Include="$(OutDir)Microsoft.Asg.SemanticIndex.AiFabric.Compatibility.dll" />
+      <AiMlPayload Include="$(OutDir)Microsoft.Windows.AI.*.dll" />
+      <AiMlPayload Include="$(OutDir)Microsoft.Windows.Search.dll" />
+      <AiMlPayload Include="$(OutDir)Microsoft.Windows.Workloads*.dll" />
+      <AiMlPayload Include="$(OutDir)NPUDetect.dll" />
+      <AiMlPayload Include="$(PublishDir)onnxruntime.dll" />
+      <AiMlPayload Include="$(PublishDir)DirectML.dll" />
+      <AiMlPayload Include="$(PublishDir)Microsoft.Asg.SemanticIndex.AiFabric.Compatibility.dll" />
+      <AiMlPayload Include="$(PublishDir)Microsoft.Windows.AI.*.dll" />
+      <AiMlPayload Include="$(PublishDir)Microsoft.Windows.Search.dll" />
+      <AiMlPayload Include="$(PublishDir)Microsoft.Windows.Workloads*.dll" />
+      <AiMlPayload Include="$(PublishDir)NPUDetect.dll" />
+    </ItemGroup>
+    <Delete Files="@(AiMlPayload)" />
+  </Target>
 
 </Project>

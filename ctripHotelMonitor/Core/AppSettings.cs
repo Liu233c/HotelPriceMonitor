@@ -335,13 +335,13 @@ internal static class AppSettings
     }
 
     private static void Write(string key, string value) =>
-        WriteCore(key, value, JsonSerializer.SerializeToElement(value));
+        WriteCore(key, value, JsonSerializer.SerializeToElement(value, AppJsonContext.Default.String));
 
     private static void Write(string key, bool value) =>
-        WriteCore(key, value, JsonSerializer.SerializeToElement(value));
+        WriteCore(key, value, JsonSerializer.SerializeToElement(value, AppJsonContext.Default.Boolean));
 
     private static void Write(string key, double value) =>
-        WriteCore(key, value, JsonSerializer.SerializeToElement(value));
+        WriteCore(key, value, JsonSerializer.SerializeToElement(value, AppJsonContext.Default.Double));
 
     private static void WriteCore(string key, object containerValue, JsonElement jsonValue)
     {

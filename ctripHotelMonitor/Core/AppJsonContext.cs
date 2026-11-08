@@ -9,6 +9,9 @@ namespace ctripHotelMonitor.Core;
 /// </summary>
 [JsonSerializable(typeof(List<WatchedRoomRecord>))]
 [JsonSerializable(typeof(List<PriceDropRecord>))]
+[JsonSerializable(typeof(string))]
+[JsonSerializable(typeof(bool))]
+[JsonSerializable(typeof(double))]
 internal partial class AppJsonContext : JsonSerializerContext
 {
 }
