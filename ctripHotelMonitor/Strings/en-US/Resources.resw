@@ -373,7 +373,7 @@
     <value>No room types added yet</value>
   </data>
   <data name="Price.SelectWatchedRoom" xml:space="preserve">
-    <value>Select a room on the left to view its image</value>
+    <value>Select a room type to view its chart</value>
   </data>
   <data name="Price.AddToMonitor" xml:space="preserve">
     <value>Add</value>
@@ -439,13 +439,13 @@
     <value>System notifications</value>
   </data>
   <data name="PushSystemNotification.Description" xml:space="preserve">
-    <value>Send a Windows notification when a room is available</value>
+    <value>Send a Windows notification when the price drops below the set value</value>
   </data>
   <data name="PushSound.Header" xml:space="preserve">
     <value>Alert sound</value>
   </data>
   <data name="PushSound.Description" xml:space="preserve">
-    <value>Play the selected audio when a room is available</value>
+    <value>Play the selected sound when the price drops below the set value</value>
   </data>
   <data name="PushNoSound" xml:space="preserve">
     <value>No audio file selected</value>
@@ -496,7 +496,7 @@
     <value>Encrypt saved sign-in cookies</value>
   </data>
   <data name="CookieEncryptionCard.Description" xml:space="preserve">
-    <value>On uses Windows DPAPI</value>
+    <value>When on, cookies are encrypted with Windows DPAPI; when off, stored as plaintext</value>
   </data>
   <data name="CookieEncryption.OnContent" xml:space="preserve">
     <value>Encrypted</value>
@@ -541,7 +541,7 @@
     <value>Expected price</value>
   </data>
   <data name="Price.ExpectedPriceDescription" xml:space="preserve">
-    <value>Alerts when the price drops below; defaults to current price minus 10</value>
+    <value>Send an alert when the price drops below this value</value>
   </data>
   <data name="Price.PushSettingsHeader" xml:space="preserve">
     <value>Push settings</value>
