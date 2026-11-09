@@ -19,6 +19,9 @@ public sealed class PriceDropRecord
 
     public double NewPrice { get; set; }
 
+    /// <summary>这次降价是否实际推送了提醒（系统通知/声音/Gotify 任一成功）。</summary>
+    public bool Pushed { get; set; }
+
     public DateTimeOffset Timestamp { get; set; } = DateTimeOffset.Now;
 }
 

@@ -12,12 +12,12 @@
     中你自己的“包名称 / 发布者”，否则商店会因标识不匹配拒绝包。
   -->
   <Identity
-    Name="Liu233.ctripHotelMonitor"
+    Name="Liu233.HotelPriceMonitor"
     Publisher="CN=CE2F038F-105D-483E-9D2D-7073BAFF1B0C"
     Version="1.0.2.0" />
 
   <Properties>
-    <DisplayName>携程酒店价格监控</DisplayName>
+    <DisplayName>ms-resource:AppDisplayName</DisplayName>
     <PublisherDisplayName>Liu_233</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
@@ -35,9 +35,9 @@
       Executable="$targetnametoken$.exe"
       EntryPoint="$targetentrypoint$">
       <uap:VisualElements
-        DisplayName="携程酒店价格监控"
-        Description="查询携程酒店房型价格，记录价格历史与降价记录，并在价格达到预期时提醒。"
-        BackgroundColor="#0F0F0F"
+        DisplayName="ms-resource:AppDisplayName"
+        Description="ms-resource:AppDescription"
+        BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png">
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />

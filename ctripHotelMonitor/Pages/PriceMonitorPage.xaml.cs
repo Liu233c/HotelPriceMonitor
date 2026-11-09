@@ -55,6 +55,7 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
     private bool _refreshing;
     private bool _fetchingRooms;
     private bool _settingsLoaded;
+    private bool _watchedRoomsRestored;
     private bool _updatingExpectedPrice;
     private int _expectedPriceAlertVersion;
 
@@ -88,10 +89,13 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         QueryCard.Translation = new Vector3(0, 0, 20);
 
         Loaded += PriceMonitorPage_Loaded;
-        PageRoot.SizeChanged += (_, _) => ApplyResponsiveLayout();
+        PageRoot.SizeChanged += (_, _) => { ApplyResponsiveLayout(); QueueOverlayLayout(); };
         RoomScrollViewer.ViewChanged += (_, _) => UpdateRoomScrollVisuals();
         RoomScrollViewer.SizeChanged += (_, _) => UpdateRoomScrollClip();
-        QueryCard.SizeChanged += (_, _) => { UpdateNarrowScrollInset(); UpdateRoomScrollClip(); };
+        RoomScrollHost.SizeChanged += (_, _) => QueueOverlayLayout();
+        RoomEmptyState.SizeChanged += (_, _) => QueueOverlayLayout();
+        RoomLoadingState.SizeChanged += (_, _) => QueueOverlayLayout();
+        QueryCard.SizeChanged += (_, _) => { UpdateNarrowScrollInset(); UpdateRoomScrollClip(); QueueOverlayLayout(); };
         StatusText.SizeChanged += (_, _) => { UpdateNarrowScrollInset(); UpdateRoomScrollClip(); };
         ApplyResponsiveLayout();
         ApplyLanguage();
@@ -100,8 +104,6 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         JitterToggle.IsOn = AppSettings.RandomJitter;
         _settingsLoaded = true;
 
-        WatchedRoomStore.Load();
-        RestoreWatchedRooms();
         _refreshTimer.Tick += RefreshTimer_Tick;
 
         UpdateFetchButtonState();
@@ -210,6 +212,44 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
             StatusText.Margin = new Thickness(0);
             StatusText.Opacity = 1;
         }
+    }
+
+    private void QueueOverlayLayout()
+    {
+        DispatcherQueue.TryEnqueue(UpdateOverlayLayout);
+    }
+
+    /// <summary>
+    /// 空状态/加载状态固定在查询卡片底边与窗口底部之间；空间不足时先上移贴住卡片，再渐隐。
+    /// </summary>
+    private void UpdateOverlayLayout()
+    {
+        double cardBottom = 0;
+        try
+        {
+            cardBottom = QueryCard.TransformToVisual(RoomScrollHost)
+                .TransformPoint(new Windows.Foundation.Point(0, QueryCard.ActualHeight)).Y;
+        }
+        catch (Exception)
+        {
+            cardBottom = 0;
+        }
+
+        cardBottom = Math.Max(0, cardBottom);
+        double available = Math.Max(0, RoomScrollHost.ActualHeight - cardBottom);
+        PositionOverlay(RoomEmptyState, cardBottom, available);
+        PositionOverlay(RoomLoadingState, cardBottom, available);
+    }
+
+    private static void PositionOverlay(FrameworkElement element, double top, double available)
+    {
+        if (element.Visibility == Visibility.Collapsed) return;
+        double height = element.ActualHeight;
+        if (height <= 0) return;
+
+        double slack = available - height;
+        element.Margin = new Thickness(0, top + Math.Max(0, slack / 2), 0, 0);
+        element.Opacity = Math.Clamp(slack / 80.0, 0, 1);
     }
 
     private void UpdateNarrowScrollInset()
@@ -591,6 +631,14 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
 
     private void PriceMonitorPage_Loaded(object sender, RoutedEventArgs e)
     {
+        // 已添加房型的本地读取和卡片创建推迟到首帧后，避免阻塞窗口首次显示。
+        if (!_watchedRoomsRestored)
+        {
+            _watchedRoomsRestored = true;
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+                RestoreWatchedRoomsDeferred);
+        }
+
         if (_profileInitialized) return;
         _profileInitialized = true;
 
@@ -605,6 +653,15 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         // 账号资料需要网络请求，推迟到首帧之后、低优先级执行，避免拖慢启动。
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
             () => _ = LoadProfileAsync());
+    }
+
+    private void RestoreWatchedRoomsDeferred()
+    {
+        WatchedRoomStore.Load();
+        RestoreWatchedRooms();
+        UpdateFetchButtonState();
+        UpdateMonitorToggleState();
+        UpdateRoomAreaState();
     }
 
     private async Task LoadProfileAsync()
@@ -1124,6 +1181,10 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
                     if (previousPrice <= 0 && record.Samples.Count > 0)
                         previousPrice = record.Samples[^1].Price;
                     double newPrice = WatchedRoomStore.ParsePrice(match.Price);
+
+                    // 先判断这次是否真的触发了推送，再决定降价历史的“是否推送”状态。
+                    bool pushed = PriceAlertService.TryNotify(record, match.Price);
+
                     if (previousPrice > 0 && newPrice > 0 && newPrice < previousPrice)
                     {
                         PriceDropStore.Add(new PriceDropRecord
@@ -1133,6 +1194,7 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
                             RoomName = record.Name,
                             OldPrice = previousPrice,
                             NewPrice = newPrice,
+                            Pushed = pushed,
                             Timestamp = DateTimeOffset.Now
                         });
                     }
@@ -1146,8 +1208,7 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
                     if (_priceBlocks.TryGetValue(record.Key, out TextBlock? block))
                         block.Text = match.Price.Length > 0 ? match.Price : AppLanguage.Get("Price.PriceUnavailable");
 
-                    // 新价格不高于预期价时推送一次提醒；同一价格不会在后续刷新里重复提醒。
-                    if (PriceAlertService.TryNotify(record, match.Price) && sample is not null)
+                    if (pushed && sample is not null)
                         sample.Pushed = true;
                 }
             }
@@ -1614,6 +1675,8 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         StatusText.Visibility = loading || _statusKey == "Price.EmptyState"
             ? Visibility.Collapsed
             : Visibility.Visible;
+
+        QueueOverlayLayout();
     }
 }
 

@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy - Hotel Price Monitor</title>
+  <meta name="description" content="Privacy Policy for Hotel Price Monitor">
+  <style>
+    :root { color-scheme: light dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 16px 64px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+      line-height: 1.75;
+      color: #1b1b1f;
+      background: #f5f6f8;
+    }
+    .card {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 44px 52px;
+      background: #ffffff;
+      border-radius: 14px;
+      box-shadow: 0 4px 24px rgba(0, 0, 0, .06);
+    }
+    h1 { font-size: 1.9rem; margin: 0 0 8px; line-height: 1.3; }
+    h2 { font-size: 1.22rem; margin: 2.2em 0 .6em; padding-bottom: .35em; border-bottom: 1px solid #e8e9ec; }
+    h3 { font-size: 1.02rem; margin: 1.6em 0 .4em; }
+    p, li { font-size: 1rem; }
+    .meta { color: #666a73; font-size: .92rem; margin-bottom: 2em; }
+    .callout {
+      margin: 1.4em 0;
+      padding: 16px 20px;
+      background: #f0f7ff;
+      border-left: 4px solid #2f7de1;
+      border-radius: 6px;
+    }
+    a { color: #146cce; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      padding: 2px 6px;
+      background: #f1f2f5;
+      border-radius: 4px;
+      font-family: "Cascadia Code", Consolas, monospace;
+      font-size: .9em;
+    }
+    table { width: 100%; border-collapse: collapse; margin: 1em 0; font-size: .95rem; }
+    th, td { padding: 10px 12px; border: 1px solid #e3e5e9; text-align: left; vertical-align: top; }
+    th { background: #f7f8fa; font-weight: 600; }
+    hr { border: none; border-top: 1px solid #e8e9ec; margin: 2.4em 0; }
+    footer { max-width: 860px; margin: 20px auto 0; text-align: center; color: #757983; font-size: .9rem; }
+    @media (max-width: 640px) {
+      .card { padding: 28px 22px; }
+      h1 { font-size: 1.55rem; }
+    }
+    @media (prefers-color-scheme: dark) {
+      body { color: #e6e7ea; background: #0f1013; }
+      .card { background: #181a1f; box-shadow: 0 4px 24px rgba(0, 0, 0, .35); }
+      h2 { border-bottom-color: #2a2d34; }
+      .meta, footer { color: #9aa0aa; }
+      .callout { background: #172434; border-left-color: #4d9cff; }
+      a { color: #6cb6ff; }
+      code { background: #23262d; }
+      th, td { border-color: #2a2d34; }
+      th { background: #1f2228; }
+      hr { border-top-color: #2a2d34; }
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <p class="meta"><a href="./privacy.html">中文</a> · English</p>
+    <h1>Hotel Price Monitor Privacy Policy</h1>
+    <p class="meta">Last updated: November 6, 2026 · Version 1.0</p>
+
+    <p>Thank you for using Hotel Price Monitor (the "App"). The App is a local Windows desktop tool that checks hotel room rates at an interval you choose, records price changes, and alerts you when a price reaches your target.</p>
+    <p>We respect your privacy. This policy explains what information the App processes, where it is stored, which third parties may be contacted over the network, and how you can delete your information.</p>
+
+    <div class="callout">
+      <strong>Key point:</strong> The App has no developer-operated server. It does not upload your account, monitored rooms, or price history to the developer, and it contains no advertising, analytics, or behavioral tracking SDKs.
+    </div>
+
+    <h2>1. Scope</h2>
+    <p>This policy applies to the Windows desktop version of the App, including self-contained and framework-dependent distributions.</p>
+    <p>The App is a third-party tool and is not affiliated with or endorsed by any hotel platform. Platform names and trademarks belong to their respective owners.</p>
+
+    <h2>2. Information processed by the App</h2>
+
+    <h3>2.1 Hotel platform sign-in information</h3>
+    <ul>
+      <li>You sign in through the embedded Microsoft Edge WebView2 browser. <strong>The App does not read, store, or transmit your platform password</strong>; the sign-in process is handled by the platform's web page.</li>
+      <li>After sign-in, the App reads sign-in cookies for <code>m.ctrip.com</code> to call the platform's query APIs on your behalf. Cookies are stored locally:
+        <ul>
+          <li>By default, they are encrypted with Windows DPAPI and written to <code>ctrip-session.dat</code>.</li>
+          <li>If you disable "Encrypt saved cookies" in Settings, they are stored in plain text. Please assess the risk yourself.</li>
+        </ul>
+      </li>
+      <li>WebView2 browser data (cache, cookies, local storage, and similar) is stored locally in the <code>CtripWebView</code> directory and managed by the Microsoft Edge WebView2 runtime.</li>
+      <li>To display your account details, the App reads your nickname, avatar URL, and membership level through the platform's API. This information is only displayed in the App and is not uploaded to the developer.</li>
+    </ul>
+
+    <h3>2.2 Monitoring settings and price data</h3>
+    <p>The following information is provided by you or generated by the App while monitoring, and is stored only on this device:</p>
+    <ul>
+      <li>Hotel name, hotel ID, room name, room details, check-in/check-out dates;</li>
+      <li>Target price, check interval, random interval setting, and history recording setting;</li>
+      <li>Current prices and price sample history for monitored rooms (time, price, whether a notification was sent);</li>
+      <li>Price-drop records (old price, new price, time);</li>
+      <li>Notification settings: Windows notification switch, Gotify server URL, Gotify token, priority, and alert sound file path;</li>
+      <li>Interface settings: theme, language, window size, and onboarding completion flag.</li>
+    </ul>
+
+    <h3>2.3 Information the App does not collect</h3>
+    <p>The App does not collect your name, phone number, email address, contacts, location, camera, microphone, clipboard, or other personal information unrelated to its features. It contains no analytics, telemetry, crash reporting, or advertising components.</p>
+
+    <h2>3. Storage location and retention</h2>
+    <p>Data is stored under the current Windows user profile:</p>
+    <p><code>%LOCALAPPDATA%\ctripHotelMonitor\</code></p>
+    <table>
+      <thead>
+        <tr><th>File / directory</th><th>Contents</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>watched-rooms.json</code></td><td>Monitored rooms and price sample history</td></tr>
+        <tr><td><code>price-drops.json</code></td><td>Price-drop history</td></tr>
+        <tr><td><code>ctrip-session.dat</code></td><td>Sign-in cookies (DPAPI-encrypted by default)</td></tr>
+        <tr><td><code>CtripWebView\</code></td><td>WebView2 browser data</td></tr>
+        <tr><td><code>onboarding.done</code></td><td>Onboarding completion flag</td></tr>
+      </tbody>
+    </table>
+    <p>Some settings are stored through Windows App SDK LocalSettings. If that API is unavailable, the App falls back to <code>settings.json</code>.</p>
+    <p>Data is retained until you delete it. The App does not sync to the cloud or create copies on other devices.</p>
+
+    <h2>4. Network requests and third parties</h2>
+    <p>The App makes network requests only as needed to provide its features:</p>
+    <ol>
+      <li><strong>Hotel platform domains</strong> (such as <code>m.ctrip.com</code> and its API domains)<br>
+        Used for sign-in, hotel search, room and price queries, and account profile retrieval. Data processing between you and the platform is governed by that platform's privacy policy. When you use third-party sign-in such as WeChat, QQ, or Alipay, those pages are provided by the respective platforms and their policies apply.</li>
+      <li><strong>Your own Gotify server</strong> (optional)<br>
+        Only when you enable Gotify and provide a server URL and token will the App send price alerts to that address. The server is operated by you or a third party, and its data handling is governed by the operator's policy. If the server uses HTTP, communications may be unencrypted.</li>
+      <li><strong>Windows notifications</strong> (optional)<br>
+        Displayed locally by Windows and not routed through a developer server.</li>
+      <li><strong>Microsoft Edge WebView2</strong><br>
+        The WebView2 runtime may communicate with Microsoft services under its own policies. See Microsoft's privacy statement for details.</li>
+    </ol>
+    <p>Except as described above, the App does not sell, rent, or share your information with any third party, unless required by law.</p>
+
+    <h2>5. System permissions</h2>
+    <ul>
+      <li>Network access (hotel platform price queries and optional Gotify alerts);</li>
+      <li>Read and write the current user's local app data directory;</li>
+      <li>Read the alert sound file you select;</li>
+      <li>Send Windows notifications and show a tray icon.</li>
+    </ul>
+    <p>The App does not request camera, microphone, location, or contacts permissions.</p>
+
+    <h2>6. Security</h2>
+    <ul>
+      <li>Sign-in cookies are encrypted with Windows DPAPI by default; only the current Windows user can decrypt them.</li>
+      <li>Local data files are stored in your user profile and protected by Windows account permissions.</li>
+      <li>Communications with the hotel platform use HTTPS.</li>
+    </ul>
+    <p>No local storage is completely risk-free. Protect your Windows account and avoid signing in on untrusted computers. If you disable cookie encryption, sign-in credentials are stored in plain text on disk.</p>
+
+    <h2>7. Your controls and deletion</h2>
+    <p>You can delete data at any time:</p>
+    <ul>
+      <li><strong>Sign out</strong>: clears locally saved sign-in cookies and sign-in state;</li>
+      <li><strong>Price drop history → Clear records</strong>: deletes all price-drop records;</li>
+      <li><strong>Settings → Clear history</strong>: deletes price sample history (does not affect price-drop records unless cleared separately);</li>
+      <li><strong>Delete data directory</strong>: exit the App, then delete <code>%LOCALAPPDATA%\ctripHotelMonitor</code> to remove all local data;</li>
+      <li><strong>Uninstall</strong>: remove the program directory and delete the data directory as described above.</li>
+    </ul>
+    <p>Deleted data cannot be recovered.</p>
+
+    <h2>8. Children</h2>
+    <p>The App is not intended for children under 14. If you are under 14, use the App with the consent and guidance of a guardian.</p>
+
+    <h2>9. Policy updates</h2>
+    <p>We may update this policy as the App changes. Updated text will be published on this page with a new date. If a change involves new data processing, we will provide a prominent notice in the App or repository.</p>
+
+    <h2>10. Contact</h2>
+    <p>If you have questions about this policy or the App's data processing, please open an issue in the project repository:</p>
+    <p><a href="https://github.com/Liu233c/ctripHotelMonitor/issues">https://github.com/Liu233c/ctripHotelMonitor/issues</a></p>
+
+    <h2>11. Miscellaneous</h2>
+    <p>The App is provided "as is". The developer is not liable for indirect losses caused by hotel platform API changes, network conditions, third-party services, or user configuration, but will make reasonable efforts to keep the App usable.</p>
+
+    <hr>
+    <p><a href="./index.html">Home</a> · <a href="https://github.com/Liu233c/ctripHotelMonitor">Project repository</a></p>
+  </main>
+
+  <footer>
+    <p>Hotel Price Monitor</p>
+  </footer>
+</body>
+</html>

@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>隐私政策 - 携程酒店价格监控</title>
-  <meta name="description" content="携程酒店价格监控（ctripHotelMonitor）隐私政策">
+  <title>隐私政策 - 酒店价格监控</title>
+  <meta name="description" content="酒店价格监控（Hotel Price Monitor）隐私政策">
   <style>
     :root { color-scheme: light dark; }
     * { box-sizing: border-box; }
@@ -70,10 +70,11 @@
 </head>
 <body>
   <main class="card">
-    <h1>携程酒店价格监控（ctripHotelMonitor）隐私政策</h1>
+    <p class="meta"><a href="./privacy-en.html">English</a> · 中文</p>
+    <h1>酒店价格监控（Hotel Price Monitor）隐私政策</h1>
     <p class="meta">更新日期：2026 年 11 月 6 日 · 版本 1.0</p>
 
-    <p>感谢使用「携程酒店价格监控」（以下简称“本应用”）。本应用是一款运行在 Windows 上的本地桌面工具，用于按你设置的间隔查询携程酒店房型价格、记录价格变化并在价格达到预期时提醒你。</p>
+    <p>感谢使用「酒店价格监控」（以下简称“本应用”）。本应用是一款运行在 Windows 上的本地桌面工具，用于按你设置的间隔查询酒店房型价格、记录价格变化并在价格达到预期时提醒你。</p>
     <p>我们重视你的隐私。本政策说明本应用会处理哪些信息、信息保存在哪里、会与哪些第三方发生网络通信，以及你可以如何删除这些信息。</p>
 
     <div class="callout">
@@ -82,21 +83,21 @@
 
     <h2>1. 适用范围</h2>
     <p>本政策适用于本应用的 Windows 桌面版本（包括自包含发布和框架依赖发布）。</p>
-    <p>本应用是第三方工具，与携程集团（Trip.com Group）没有隶属或合作关系。“携程”及相关商标归其权利人所有。</p>
+    <p>本应用是第三方工具，与任何酒店平台均无隶属或合作关系；相关平台名称及商标归其权利人所有。</p>
 
     <h2>2. 本应用处理的信息</h2>
 
-    <h3>2.1 携程账号登录信息</h3>
+    <h3>2.1 酒店平台账号登录信息</h3>
     <ul>
-      <li>你在本应用内通过内嵌的 Microsoft Edge WebView2 打开携程登录页面并完成登录。<strong>本应用不会读取、保存或传输你的携程密码</strong>，登录过程由携程网页自行处理。</li>
-      <li>登录成功后，本应用会读取 <code>m.ctrip.com</code> 域下的携程 Cookie，用于代表你调用携程的查询接口。Cookie 保存在本机：
+      <li>你在本应用内通过内嵌的 Microsoft Edge WebView2 打开酒店平台登录页面并完成登录。<strong>本应用不会读取、保存或传输你的平台密码</strong>，登录过程由平台网页自行处理。</li>
+      <li>登录成功后，本应用会读取 <code>m.ctrip.com</code> 域下的登录 Cookie，用于代表你调用平台的查询接口。Cookie 保存在本机：
         <ul>
           <li>默认使用 Windows DPAPI 加密后写入 <code>ctrip-session.dat</code>；</li>
           <li>如果你在设置中关闭“加密保存 Cookie”，则会以明文保存，请自行评估风险。</li>
         </ul>
       </li>
       <li>WebView2 自身的浏览器数据（缓存、Cookie、本地存储等）保存在本机的 <code>CtripWebView</code> 目录中，由 Microsoft Edge WebView2 运行时管理。</li>
-      <li>为显示账号信息，本应用会通过携程接口读取你的昵称、头像地址和会员等级，仅用于界面展示，不会上传到开发者处。</li>
+      <li>为显示账号信息，本应用会通过平台接口读取你的昵称、头像地址和会员等级，仅用于界面展示，不会上传到开发者处。</li>
     </ul>
 
     <h3>2.2 监控配置与价格数据</h3>
@@ -123,7 +124,7 @@
       <tbody>
         <tr><td><code>watched-rooms.json</code></td><td>已添加房型、价格采样历史</td></tr>
         <tr><td><code>price-drops.json</code></td><td>降价历史</td></tr>
-        <tr><td><code>ctrip-session.dat</code></td><td>携程登录 Cookie（默认 DPAPI 加密）</td></tr>
+        <tr><td><code>ctrip-session.dat</code></td><td>登录 Cookie（默认 DPAPI 加密）</td></tr>
         <tr><td><code>CtripWebView\</code></td><td>WebView2 浏览器数据</td></tr>
         <tr><td><code>onboarding.done</code></td><td>首次引导完成标记</td></tr>
       </tbody>
@@ -134,8 +135,8 @@
     <h2>4. 网络请求与第三方</h2>
     <p>本应用只在实现功能所必需的范围内发起网络请求：</p>
     <ol>
-      <li><strong>携程相关域名</strong>（如 <code>m.ctrip.com</code> 及其接口域名）<br>
-        用于登录、酒店搜索、房型与价格查询、账号资料读取。你与携程之间的数据处理适用携程的隐私政策。使用微信、QQ、支付宝等第三方登录时，相关页面由对应平台提供，适用该平台的隐私政策。</li>
+      <li><strong>酒店平台相关域名</strong>（如 <code>m.ctrip.com</code> 及其接口域名）<br>
+        用于登录、酒店搜索、房型与价格查询、账号资料读取。你与酒店平台之间的数据处理适用该平台的隐私政策。使用微信、QQ、支付宝等第三方登录时，相关页面由对应平台提供，适用该平台的隐私政策。</li>
       <li><strong>你自行配置的 Gotify 服务器</strong>（可选）<br>
         仅在你开启 Gotify 推送并填写服务器地址和 Token 后，本应用才会向该地址发送价格提醒。该服务器由你或第三方运营，其数据处理适用相应运营者的政策。若服务器地址使用 HTTP，通信内容可能未加密。</li>
       <li><strong>Windows 系统通知</strong>（可选）<br>
@@ -147,7 +148,7 @@
 
     <h2>5. 系统权限</h2>
     <ul>
-      <li>访问网络（查询携程价格、可选的 Gotify 推送）；</li>
+      <li>访问网络（查询酒店平台价格、可选的 Gotify 推送）；</li>
       <li>读写当前用户的本地应用数据目录；</li>
       <li>读取你选择的提示音文件；</li>
       <li>发送 Windows 通知、显示托盘图标。</li>
@@ -156,16 +157,16 @@
 
     <h2>6. 安全措施</h2>
     <ul>
-      <li>携程 Cookie 默认使用 Windows DPAPI 加密，只有当前 Windows 用户能够解密；</li>
+      <li>登录 Cookie 默认使用 Windows DPAPI 加密，只有当前 Windows 用户能够解密；</li>
       <li>本机数据文件位于你的用户目录下，受 Windows 账户权限保护；</li>
-      <li>与携程的通信使用 HTTPS。</li>
+      <li>与酒店平台的通信使用 HTTPS。</li>
     </ul>
-    <p>请注意：任何本地存储都无法完全避免风险。请保护好你的 Windows 账户，不要在不可信的电脑上登录携程账号。若你关闭 Cookie 加密，登录凭据将以明文形式保存在磁盘上。</p>
+    <p>请注意：任何本地存储都无法完全避免风险。请保护好你的 Windows 账户，不要在不可信的电脑上登录酒店平台账号。若你关闭 Cookie 加密，登录凭据将以明文形式保存在磁盘上。</p>
 
     <h2>7. 你的控制与删除方式</h2>
     <p>你可以随时在本应用内或本机删除数据：</p>
     <ul>
-      <li><strong>退出登录</strong>：清除本机保存的携程 Cookie 和登录状态；</li>
+      <li><strong>退出登录</strong>：清除本机保存的登录 Cookie 和登录状态；</li>
       <li><strong>降价历史页 → 清空记录</strong>：删除全部降价记录；</li>
       <li><strong>设置 → 清空历史记录</strong>：删除价格采样历史（不影响降价记录，除非另行清空）；</li>
       <li><strong>删除数据目录</strong>：退出本应用后删除 <code>%LOCALAPPDATA%\ctripHotelMonitor</code>，即可清除全部本地数据；</li>
@@ -184,14 +185,14 @@
     <p><a href="https://github.com/Liu233c/ctripHotelMonitor/issues">https://github.com/Liu233c/ctripHotelMonitor/issues</a></p>
 
     <h2>11. 其他</h2>
-    <p>本应用按“现状”提供。因携程接口调整、网络状况、第三方服务或用户配置导致的功能异常，开发者不承担由此产生的间接损失；但我们会尽力维护应用的可用性。</p>
+    <p>本应用按“现状”提供。因平台接口调整、网络状况、第三方服务或用户配置导致的功能异常，开发者不承担由此产生的间接损失；但我们会尽力维护应用的可用性。</p>
 
     <hr>
     <p><a href="./index.html">返回首页</a> · <a href="https://github.com/Liu233c/ctripHotelMonitor">项目仓库</a></p>
   </main>
 
   <footer>
-    <p>携程酒店价格监控（ctripHotelMonitor）</p>
+    <p>酒店价格监控（Hotel Price Monitor）</p>
   </footer>
 </body>
 </html>

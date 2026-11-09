@@ -1,6 +1,7 @@
 using ctripHotelMonitor.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using System;
 using System.Collections.ObjectModel;
 using System.Globalization;
@@ -9,8 +10,8 @@ using System.Linq;
 namespace ctripHotelMonitor.Pages;
 
 /// <summary>
-/// 降价历史：只展示价格相对上一条采样下降的记录，和完整的历史记录区分开。
-/// 记录独立保存在 price-drops.json，清空价格采样不会影响这里。
+/// 降价历史：只要相对上一次记录的价格下降就记录，不要求低于预期价。
+/// “状态”表示这一次降价是否实际触发了推送。
 /// </summary>
 public sealed partial class HistoryPage : Page, ILocalizedPage
 {
@@ -36,20 +37,34 @@ public sealed partial class HistoryPage : Page, ILocalizedPage
                      .OrderByDescending(item => item.Timestamp)
                      .Take(500))
         {
+            double dropAmount = Math.Max(0, drop.OldPrice - drop.NewPrice);
+            double dropPercent = drop.OldPrice > 0 ? dropAmount / drop.OldPrice * 100 : 0;
+            string hotel = drop.HotelName.Length > 0 ? drop.HotelName : drop.HotelId;
+            string recordedAt = drop.Timestamp.ToLocalTime().ToString("MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+
             Records.Add(new HistoryRecord
             {
-                HotelName = drop.HotelName.Length > 0 ? drop.HotelName : drop.HotelId,
-                RoomType = drop.RoomName,
+                HotelName = hotel,
+                Subtitle = $"{drop.RoomName} · {recordedAt}",
                 OldPrice = $"¥{drop.OldPrice:0.##}",
                 NewPrice = $"¥{drop.NewPrice:0.##}",
-                Drop = $"-¥{drop.OldPrice - drop.NewPrice:0.##}",
-                RecordedAt = drop.Timestamp.ToLocalTime().ToString("MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
+                Drop = $"-¥{dropAmount:0.##}",
+                DropPercent = $"↓ {dropPercent:0.#}%",
+                Status = AppLanguage.Get(drop.Pushed ? "History.StatusPushed" : "History.StatusNotPushed"),
+                StatusBackground = ThemeBrush(drop.Pushed ? "AccentFillColorSecondaryBrush" : "ControlFillColorDefaultBrush"),
+                StatusForeground = ThemeBrush(drop.Pushed ? "TextOnAccentFillColorPrimaryBrush" : "TextFillColorPrimaryBrush")
             });
         }
 
-        EmptyText.Visibility = Records.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         ClearButton.IsEnabled = Records.Count > 0;
+        EmptyText.Visibility = Records.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        HistoryList.Visibility = Records.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
+
+    private static Brush ThemeBrush(string key) =>
+        Application.Current.Resources.TryGetValue(key, out object? value) && value is Brush brush
+            ? brush
+            : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
 
     /// <summary>清空历史后刷新列表（由设置页调用）。</summary>
     public static void RefreshFromStore() => _current?.LoadRecords();
@@ -58,12 +73,11 @@ public sealed partial class HistoryPage : Page, ILocalizedPage
     {
         PageTitle.Text = AppLanguage.Get("HistoryTitle.Text");
         ClearButton.Content = AppLanguage.Get("History.ClearButton");
-        HotelHeader.Text = AppLanguage.Get("HistoryHotel.Header");
-        RoomHeader.Text = AppLanguage.Get("HistoryRoom.Header");
+        ItemHeader.Text = AppLanguage.Get("HistoryItem.Header");
         OldPriceHeader.Text = AppLanguage.Get("HistoryOldPrice.Header");
         NewPriceHeader.Text = AppLanguage.Get("HistoryNewPrice.Header");
         DropHeader.Text = AppLanguage.Get("HistoryDrop.Header");
-        RecordedAtHeader.Text = AppLanguage.Get("HistoryRecordedAt.Header");
+        StatusHeader.Text = AppLanguage.Get("HistoryStatus.Header");
         EmptyText.Text = AppLanguage.Get("History.EmptyDrops");
     }
 
@@ -105,9 +119,12 @@ public sealed partial class HistoryPage : Page, ILocalizedPage
 public sealed partial class HistoryRecord
 {
     public string HotelName { get; set; } = string.Empty;
-    public string RoomType { get; set; } = string.Empty;
+    public string Subtitle { get; set; } = string.Empty;
     public string OldPrice { get; set; } = string.Empty;
     public string NewPrice { get; set; } = string.Empty;
     public string Drop { get; set; } = string.Empty;
-    public string RecordedAt { get; set; } = string.Empty;
+    public string DropPercent { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+    public Brush StatusBackground { get; set; } = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+    public Brush StatusForeground { get; set; } = new SolidColorBrush(Microsoft.UI.Colors.White);
 }

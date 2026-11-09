@@ -264,7 +264,7 @@
                     </ScrollViewer>
 
                     <!-- 未查询时的占位：图标 + 提示文字 -->
-                    <StackPanel x:Name="RoomEmptyState" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    <StackPanel x:Name="RoomEmptyState" HorizontalAlignment="Center" VerticalAlignment="Top"
                                 Spacing="12" MaxWidth="440" IsHitTestVisible="False">
                         <FontIcon Glyph="&#xE721;" FontSize="48"
                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -275,7 +275,7 @@
                     </StackPanel>
 
                     <!-- 获取数据中：进度环 -->
-                    <StackPanel x:Name="RoomLoadingState" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    <StackPanel x:Name="RoomLoadingState" HorizontalAlignment="Center" VerticalAlignment="Top"
                                 Spacing="16" Visibility="Collapsed" IsHitTestVisible="False">
                         <ProgressRing x:Name="RoomLoadingRing" Width="48" Height="48" IsActive="False"
                                       HorizontalAlignment="Center" />

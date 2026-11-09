@@ -105,6 +105,8 @@ public sealed partial class MainWindow : Window
             // 首帧之后再注册通知（注册本身约 300ms）。
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
                 () => App.InitNotifications());
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+                () => _ = LoadFooterProfileAsync());
 
             // 首次启动先要求同意隐私政策；不同意则退出。
             if (!PrivacyConsentStore.IsAccepted && !await ShowPrivacyConsentAsync())
@@ -114,7 +116,6 @@ public sealed partial class MainWindow : Window
             if (!OnboardingStore.IsCompleted)
                 _ = StartOnboardingAsync();
         };
-        _ = LoadFooterProfileAsync();
     }
 
     /// <summary>首次启动的隐私政策同意对话框；返回 false 表示用户不同意并已退出。</summary>

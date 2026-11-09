@@ -4,6 +4,8 @@
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>ctripHotelMonitor</RootNamespace>
+    <AssemblyName>HotelPriceMonitor</AssemblyName>
+    <AppxPackageName>HotelPriceMonitor</AppxPackageName>
     <Version>1.0.2</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
@@ -19,6 +21,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <DefaultLanguage>en-US</DefaultLanguage>
     <NoWarn>$(NoWarn);CS8305</NoWarn>
+
   </PropertyGroup>
 
   <!-- 打包为 MSIX（/p:PackageBuild=true）：生成可上传到 Microsoft Store 的 .msixupload -->
@@ -31,7 +34,7 @@
   </PropertyGroup>
 
   <ItemGroup Condition="'$(PublishAot)' == 'true' or '$(PublishTrimmed)' == 'true'">
-    <TrimmerRootAssembly Include="ctripHotelMonitor" />
+    <TrimmerRootAssembly Include="HotelPriceMonitor" />
     <TrimmerRootAssembly Include="Microsoft.WinUI" />
     <TrimmerRootAssembly Include="DevWinUI" />
     <TrimmerRootAssembly Include="DevWinUI.Base" />
