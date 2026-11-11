@@ -11,12 +11,19 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT" /></a>
   <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-blue.svg" alt="Platform" />
-  <img src="https://img.shields.io/badge/.NET-10-512BD4.svg" alt=".NET 10" />
+  <img src="https://img.shields.io/badge/.NET-11-512BD4.svg" alt=".NET 11" />
   <img src="https://img.shields.io/badge/UI-WinUI%203-0067C0.svg" alt="WinUI 3" />
 </p>
 
 <p align="center">
+  <a href="https://get.microsoft.com/installer/download/9nmb8wt6nlf8?referrer=appbadge" target="_self" >
+    <img src="https://get.microsoft.com/images/zh-cn%20light.svg" width="200"/>
+  </a>
+</p>
+
+<p align="center">
   <a href="https://liu233c.github.io/ctripHotelMonitor/">项目主页</a> ·
+  <a href="https://apps.microsoft.com/detail/9NMB8WT6NLF8">Microsoft Store</a> ·
   <a href="https://liu233c.github.io/ctripHotelMonitor/privacy.html">隐私政策</a> ·
   <a href="https://github.com/Liu233c/ctripHotelMonitor/issues">问题反馈</a>
 </p>
@@ -85,13 +92,19 @@
 
 ### 方式二：Microsoft Store
 
-商店版本准备中；上架后会在本 README 和 [Releases](https://github.com/Liu233c/ctripHotelMonitor/releases) 中更新链接。
+<a href="https://apps.microsoft.com/detail/9NMB8WT6NLF8">
+  <img src="https://get.microsoft.com/images/zh-cn%20light.svg" width="200" alt="从 Microsoft Store 获取" />
+</a>
+
+商店页面：
+
+https://apps.microsoft.com/detail/9NMB8WT6NLF8
 
 ### 方式三：GitHub Releases
 
 https://github.com/Liu233c/ctripHotelMonitor/releases
 
-> 当前仓库以源码为主，尚未发布正式二进制版本。
+> 也可以从 [Microsoft Store](https://apps.microsoft.com/detail/9NMB8WT6NLF8) 安装正式版本；GitHub Releases 主要提供源码与构建产物。
 
 ## 使用指南
 

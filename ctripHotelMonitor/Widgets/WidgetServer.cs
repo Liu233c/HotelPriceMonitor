@@ -12,7 +12,7 @@ internal static class WidgetServer
     [DllImport("ole32.dll")]
     private static extern int CoRegisterClassObject(
         [MarshalAs(UnmanagedType.LPStruct)] Guid rclsid,
-        [MarshalAs(UnmanagedType.IUnknown)] object pUnk,
+        IntPtr pUnk,
         uint dwClsContext,
         uint flags,
         out uint lpdwRegister);
@@ -25,7 +25,8 @@ internal static class WidgetServer
         ComWrappersSupport.InitializeComWrappers();
         Guid classId = Guid.Parse(ProviderClassId);
         var factory = new WidgetProviderFactory<WidgetProvider>();
-        Marshal.ThrowExceptionForHR(CoRegisterClassObject(classId, factory, 0x4, 0x1, out uint cookie));
+        IntPtr factoryPtr = Marshal.GetIUnknownForObject(factory);
+        Marshal.ThrowExceptionForHR(CoRegisterClassObject(classId, factoryPtr, 0x4, 0x1, out uint cookie));
 
         try
         {
@@ -34,6 +35,7 @@ internal static class WidgetServer
         finally
         {
             CoRevokeClassObject(cookie);
+            Marshal.Release(factoryPtr);
             GC.KeepAlive(factory);
         }
     }

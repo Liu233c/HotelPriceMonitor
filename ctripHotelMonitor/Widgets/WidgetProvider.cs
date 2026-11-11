@@ -316,7 +316,7 @@ internal sealed class WidgetProvider : IWidgetProvider
         foreach (PriceDropRecord drop in drops)
         {
             string hotel = drop.HotelName.Length > 0 ? drop.HotelName : drop.HotelId;
-            rows.Add(new JsonObject
+            rows.Add((JsonNode)new JsonObject
             {
                 ["line"] = $"¥{drop.OldPrice:0.##} → ¥{drop.NewPrice:0.##}",
                 ["meta"] = $"{hotel} · {drop.RoomName} · {(drop.Pushed ? "已推送" : "未推送")}"

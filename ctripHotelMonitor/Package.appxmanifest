@@ -17,7 +17,7 @@
   <Identity
     Name="Liu233.HotelPriceMonitor"
     Publisher="CN=CE2F038F-105D-483E-9D2D-7073BAFF1B0C"
-    Version="1.0.7.0" />
+    Version="1.1.2.0" />
 
   <Properties>
     <DisplayName>ms-resource:AppDisplayName</DisplayName>
@@ -26,7 +26,7 @@
   </Properties>
 
   <Dependencies>
-    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="1.0.7.0" MaxVersionTested="10.0.26100.0" />
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
   </Dependencies>
 
   <Resources>

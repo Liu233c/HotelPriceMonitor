@@ -83,8 +83,11 @@ internal static class WidgetBridge
         {
             if (!File.Exists(AppPidPath)) return false;
             if (!int.TryParse(File.ReadAllText(AppPidPath).Trim(), out int pid) || pid <= 0) return false;
-            using var process = System.Diagnostics.Process.GetProcessById(pid);
-            return !process.HasExited;
+            // .NET 11 新增的安全查找 API，避免进程不存在时抛异常。
+            if (!System.Diagnostics.Process.TryGetProcessById(pid, out System.Diagnostics.Process? process))
+                return false;
+            using (process)
+                return !process.HasExited;
         }
         catch (Exception)
         {
