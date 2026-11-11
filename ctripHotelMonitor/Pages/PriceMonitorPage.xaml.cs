@@ -56,6 +56,8 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
     private bool _fetchingRooms;
     private bool _settingsLoaded;
     private bool _watchedRoomsRestored;
+    private DateTime _lastWidgetStateStamp;
+    private readonly DispatcherTimer _widgetSyncTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private bool _updatingExpectedPrice;
     private int _expectedPriceAlertVersion;
 
@@ -105,6 +107,8 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         _settingsLoaded = true;
 
         _refreshTimer.Tick += RefreshTimer_Tick;
+        _widgetSyncTimer.Tick += (_, _) => SyncMonitoringFromWidget();
+        _widgetSyncTimer.Start();
 
         UpdateFetchButtonState();
         UpdateMonitorToggleState();
@@ -662,6 +666,14 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         UpdateFetchButtonState();
         UpdateMonitorToggleState();
         UpdateRoomAreaState();
+
+        // 启动时恢复小组件里最后一次设置的监控开关。
+        _lastWidgetStateStamp = WidgetBridge.GetLastWriteTimeUtc();
+        if (WidgetBridge.ReadMonitoring() && WatchedRoomsList.Items.Count > 0 && !_monitoring)
+        {
+            MonitorToggle.IsChecked = true;
+            ApplyMonitorState(true, showNotification: false);
+        }
     }
 
     private async Task LoadProfileAsync()
@@ -1050,6 +1062,8 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
     private void StartMonitoring()
     {
         _monitoring = true;
+        WidgetBridge.WriteMonitoring(true);
+        _lastWidgetStateStamp = WidgetBridge.GetLastWriteTimeUtc();
         ScheduleNextRefresh();
         _refreshTimer.Start();
         UpdateCountdownText();
@@ -1059,9 +1073,33 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         _ = RefreshAllWatchedRoomsAsync();
     }
 
+    private void SyncMonitoringFromWidget()
+    {
+        DateTime stamp = WidgetBridge.GetLastWriteTimeUtc();
+        if (stamp == DateTime.MinValue || stamp == _lastWidgetStateStamp) return;
+        _lastWidgetStateStamp = stamp;
+
+        bool desired = WidgetBridge.ReadMonitoring();
+        if (desired == _monitoring) return;
+
+        if (!desired)
+        {
+            MonitorToggle.IsChecked = false;
+            ApplyMonitorState(false, showNotification: false);
+            return;
+        }
+
+        // 没有已添加房型时不能开启监控；小组件侧会显示为“已停止”。
+        if (WatchedRoomsList.Items.Count == 0) return;
+        MonitorToggle.IsChecked = true;
+        ApplyMonitorState(true, showNotification: false);
+    }
+
     private void StopMonitoring()
     {
         _monitoring = false;
+        WidgetBridge.WriteMonitoring(false);
+        _lastWidgetStateStamp = WidgetBridge.GetLastWriteTimeUtc();
         _nextRefreshAt = default;
         _refreshTimer.Stop();
         RefreshCountdownText.Text = string.Empty;

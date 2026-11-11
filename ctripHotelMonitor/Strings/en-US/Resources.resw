@@ -820,4 +820,37 @@ Price: {2} (expected {3})</value>
   <data name="MainTitleBar.Subtitle" xml:space="preserve">
     <value>Price Alerts</value>
   </data>
+  <data name="Onboarding.Finish" xml:space="preserve">
+    <value>Finish</value>
+  </data>
+  <data name="WidgetProviderDisplayName" xml:space="preserve">
+    <value>Hotel Price Monitor</value>
+  </data>
+  <data name="CloseToTrayCard.Header" xml:space="preserve">
+    <value>Minimize to tray when closing</value>
+  </data>
+  <data name="CloseToTrayCard.Description" xml:space="preserve">
+    <value>Keep monitoring in the background after closing the window; reopen from the tray</value>
+  </data>
+  <data name="CloseToTray.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="CloseToTray.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="CloseDialog.Minimize" xml:space="preserve">
+    <value>Minimize to tray</value>
+  </data>
+  <data name="CloseDialog.Title" xml:space="preserve">
+    <value>Close window</value>
+  </data>
+  <data name="CloseDialog.Message" xml:space="preserve">
+    <value>Minimize to the tray and keep running in the background, or exit the app?</value>
+  </data>
+  <data name="CloseDialog.Exit" xml:space="preserve">
+    <value>Exit</value>
+  </data>
+  <data name="CloseDialog.Remember" xml:space="preserve">
+    <value>Remember my choice and do not ask again</value>
+  </data>
 </root>

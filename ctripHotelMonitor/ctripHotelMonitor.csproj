@@ -6,7 +6,8 @@
     <RootNamespace>ctripHotelMonitor</RootNamespace>
     <AssemblyName>HotelPriceMonitor</AssemblyName>
     <AppxPackageName>HotelPriceMonitor</AppxPackageName>
-    <Version>1.0.2</Version>
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <Version>1.0.7</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
     <Platforms>x86;x64;ARM64</Platforms>
@@ -62,6 +63,9 @@
     <Content Include="Assets\Wide310x150Logo.scale-200.png" />
     <Content Include="Assets\Wide310x150Logo.png" />
     <Content Include="Assets\AppIcon.ico" />
+    <Content Include="ProviderAssets\WidgetIcon.png" />
+    <Content Include="ProviderAssets\MonitorStatus.png" />
+    <Content Include="ProviderAssets\PriceDropHistory.png" />
   </ItemGroup>
 
   <ItemGroup>

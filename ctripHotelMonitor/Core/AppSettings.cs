@@ -27,6 +27,8 @@ internal static class AppSettings
     private const string SystemNotificationKey = "Push.SystemNotificationEnabled";
     private const string AlertSoundPathKey = "Push.AlertSoundPath";
     private const string EncryptCookiesKey = "Security.EncryptCookies";
+    private const string CloseToTrayKey = "Security.CloseToTray";
+    private const string CloseBehaviorChosenKey = "Security.CloseBehaviorChosen";
     private const string WindowWidthKey = "Window.Width";
     private const string WindowHeightKey = "Window.Height";
     private const string LoggingLevelKey = "Logging.MinimumLevel";
@@ -94,6 +96,12 @@ internal static class AppSettings
     /// <summary>Cookie 是否加密保存（DPAPI）；关闭则明文保存，读写更快。</summary>
     public static bool EncryptCookies { get; private set; } = true;
 
+    /// <summary>关闭主窗口时是否最小化到托盘。</summary>
+    public static bool CloseToTray { get; private set; }
+
+    /// <summary>用户是否已通过“记住选择”或设置页确定关闭行为。</summary>
+    public static bool CloseBehaviorChosen { get; private set; }
+
     /// <summary>价格达标时是否发送 Windows 系统通知。</summary>
     public static bool SystemNotificationEnabled { get; private set; }
 
@@ -128,6 +136,8 @@ internal static class AppSettings
         GotifyNotificationEnabled = GetBool(GotifyNotificationKey) ?? DefaultGotifyNotification;
 
         EncryptCookies = GetBool(EncryptCookiesKey) ?? true;
+        CloseToTray = GetBool(CloseToTrayKey) ?? false;
+        CloseBehaviorChosen = GetBool(CloseBehaviorChosenKey) ?? false;
         SystemNotificationEnabled = GetBool(SystemNotificationKey) ?? false;
         AlertSoundPath = GetString(AlertSoundPathKey) ?? "";
         WindowWidth = Math.Clamp(GetInt(WindowWidthKey) ?? DefaultWindowWidth, 800, 10000);
@@ -146,6 +156,8 @@ internal static class AppSettings
         StoreIfMissing(GotifyPriorityKey, GotifyPriority);
         StoreIfMissing(GotifyNotificationKey, GotifyNotificationEnabled);
         StoreIfMissing(EncryptCookiesKey, EncryptCookies);
+        StoreIfMissing(CloseToTrayKey, CloseToTray);
+        StoreIfMissing(CloseBehaviorChosenKey, CloseBehaviorChosen);
         StoreIfMissing(SystemNotificationKey, SystemNotificationEnabled);
         StoreIfMissing(AlertSoundPathKey, AlertSoundPath);
         StoreIfMissing(WindowWidthKey, WindowWidth);
@@ -222,6 +234,22 @@ internal static class AppSettings
     {
         EncryptCookies = enabled;
         Write(EncryptCookiesKey, EncryptCookies);
+    }
+
+    public static void SaveCloseBehavior(bool minimizeToTray, bool remember)
+    {
+        CloseToTray = minimizeToTray;
+        if (remember) CloseBehaviorChosen = true;
+        Write(CloseToTrayKey, CloseToTray);
+        Write(CloseBehaviorChosenKey, CloseBehaviorChosen);
+    }
+
+    public static void SaveCloseToTray(bool enabled)
+    {
+        CloseToTray = enabled;
+        CloseBehaviorChosen = true;
+        Write(CloseToTrayKey, CloseToTray);
+        Write(CloseBehaviorChosenKey, CloseBehaviorChosen);
     }
 
     public static void SaveSystemNotificationEnabled(bool enabled)

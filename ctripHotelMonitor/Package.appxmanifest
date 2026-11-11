@@ -3,8 +3,11 @@
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap rescap">
+  IgnorableNamespaces="uap uap3 com desktop rescap">
 
   <!--
     下面的 Name / Publisher 是本项目发布 Microsoft Store 版本时使用的包身份。
@@ -14,7 +17,7 @@
   <Identity
     Name="Liu233.HotelPriceMonitor"
     Publisher="CN=CE2F038F-105D-483E-9D2D-7073BAFF1B0C"
-    Version="1.0.2.0" />
+    Version="1.0.7.0" />
 
   <Properties>
     <DisplayName>ms-resource:AppDisplayName</DisplayName>
@@ -23,7 +26,7 @@
   </Properties>
 
   <Dependencies>
-    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="1.0.7.0" MaxVersionTested="10.0.26100.0" />
   </Dependencies>
 
   <Resources>
@@ -43,6 +46,87 @@
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
         <uap:SplashScreen Image="Assets\SplashScreen.png" />
       </uap:VisualElements>
+
+      <Extensions>
+        <!-- 通知点击激活：托管应用必须声明 ToastActivatorCLSID 和 COM 激活器 -->
+        <desktop:Extension Category="windows.toastNotificationActivation">
+          <desktop:ToastNotificationActivation ToastActivatorCLSID="cfea6000-be84-473a-891e-6d5b187c760f" />
+        </desktop:Extension>
+
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:ExeServer Executable="HotelPriceMonitor.exe"
+                           Arguments="----AppNotificationActivated:"
+                           DisplayName="Hotel Price Monitor Notification Activator">
+              <com:Class Id="cfea6000-be84-473a-891e-6d5b187c760f"
+                         DisplayName="Hotel Price Monitor Notification Activator" />
+            </com:ExeServer>
+          </com:ComServer>
+        </com:Extension>
+
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:ExeServer Executable="HotelPriceMonitor.exe"
+                           Arguments="--widget-provider"
+                           DisplayName="Hotel Price Monitor Widget Provider">
+              <com:Class Id="03e1e6aa-d1f8-45d0-b4a0-7fea03dfe41e"
+                         DisplayName="Hotel Price Monitor Widget Provider" />
+            </com:ExeServer>
+          </com:ComServer>
+        </com:Extension>
+
+        <uap3:Extension Category="windows.appExtension">
+          <uap3:AppExtension Name="com.microsoft.windows.widgets"
+                             DisplayName="ms-resource:WidgetProviderDisplayName"
+                             Description="酒店价格监控小组件：监控状态和降价历史"
+                             Id="HotelPriceMonitorWidgets"
+                             PublicFolder="Public">
+            <uap3:Properties>
+              <WidgetProvider>
+                <ProviderIcons>
+                  <Icon Path="ProviderAssets\WidgetIcon.png" />
+                </ProviderIcons>
+                <Activation>
+                  <CreateInstance ClassId="03e1e6aa-d1f8-45d0-b4a0-7fea03dfe41e" />
+                </Activation>
+                <Definitions>
+                  <Definition Id="MonitorStatus_Widget"
+                              DisplayName="监控状态"
+                              Description="查看并切换价格监控开关"
+                              AllowMultiple="false">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="ProviderAssets\WidgetIcon.png" /></Icons>
+                      <Screenshots>
+                        <Screenshot Path="ProviderAssets\MonitorStatus.png" DisplayAltText="监控状态小组件" />
+                      </Screenshots>
+                    </ThemeResources>
+                  </Definition>
+
+                  <Definition Id="PriceDropHistory_Widget"
+                              DisplayName="降价历史"
+                              Description="显示最近几条降价记录"
+                              AllowMultiple="false">
+                    <Capabilities>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="ProviderAssets\WidgetIcon.png" /></Icons>
+                      <Screenshots>
+                        <Screenshot Path="ProviderAssets\PriceDropHistory.png" DisplayAltText="降价历史小组件" />
+                      </Screenshots>
+                    </ThemeResources>
+                  </Definition>
+                </Definitions>
+              </WidgetProvider>
+            </uap3:Properties>
+          </uap3:AppExtension>
+        </uap3:Extension>
+      </Extensions>
     </Application>
   </Applications>
 

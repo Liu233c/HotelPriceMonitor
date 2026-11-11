@@ -46,6 +46,7 @@ namespace ctripHotelMonitor
                 ErrorReporter.Install(this);
 
                 CtripSession.Load();
+                WidgetBridge.MarkAppRunning();
 
                 AppDomain.CurrentDomain.ProcessExit += (_, _) => SharedNotifications.Unregister();
 

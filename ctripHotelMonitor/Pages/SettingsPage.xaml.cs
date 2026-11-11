@@ -25,6 +25,7 @@ public sealed partial class SettingsPage : Page, ILocalizedPage
         HistoryToggle.IsOn = AppSettings.RecordHistory;
         ChartAnimationToggle.IsOn = AppSettings.ChartAnimation;
         EncryptCookiesToggle.IsOn = AppSettings.EncryptCookies;
+        CloseToTrayToggle.IsOn = AppSettings.CloseToTray;
 
         _isLoading = false;
     }
@@ -57,6 +58,10 @@ public sealed partial class SettingsPage : Page, ILocalizedPage
         CookieEncryptionCard.Description = AppLanguage.Get("CookieEncryptionCard.Description");
         EncryptCookiesToggle.OnContent = AppLanguage.Get("CookieEncryption.OnContent");
         EncryptCookiesToggle.OffContent = AppLanguage.Get("CookieEncryption.OffContent");
+        CloseToTrayCard.Header = AppLanguage.Get("CloseToTrayCard.Header");
+        CloseToTrayCard.Description = AppLanguage.Get("CloseToTrayCard.Description");
+        CloseToTrayToggle.OnContent = AppLanguage.Get("CloseToTray.OnContent");
+        CloseToTrayToggle.OffContent = AppLanguage.Get("CloseToTray.OffContent");
         AboutHeadingText.Text = AppLanguage.Get("AboutHeading.Text");
         PrivacyCard.Header = AppLanguage.Get("PrivacyCard.Header");
         PrivacyCard.Description = AppLanguage.Get("PrivacyCard.Description");
@@ -164,6 +169,12 @@ public sealed partial class SettingsPage : Page, ILocalizedPage
 
         AppSettings.SaveEncryptCookies(EncryptCookiesToggle.IsOn);
         CtripSession.Repersist();
+    }
+
+    private void CloseToTrayToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_isLoading) return;
+        AppSettings.SaveCloseToTray(CloseToTrayToggle.IsOn);
     }
 
 

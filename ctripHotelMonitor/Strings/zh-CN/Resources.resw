@@ -1,3 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -819,5 +820,38 @@
   </data>
   <data name="MainTitleBar.Subtitle" xml:space="preserve">
     <value>降价提醒</value>
+  </data>
+  <data name="Onboarding.Finish" xml:space="preserve">
+    <value>完成</value>
+  </data>
+  <data name="WidgetProviderDisplayName" xml:space="preserve">
+    <value>酒店价格监控</value>
+  </data>
+  <data name="CloseToTrayCard.Header" xml:space="preserve">
+    <value>关闭窗口时最小化到托盘</value>
+  </data>
+  <data name="CloseToTrayCard.Description" xml:space="preserve">
+    <value>关闭主窗口后继续在后台运行和监控，可从托盘重新打开</value>
+  </data>
+  <data name="CloseToTray.OnContent" xml:space="preserve">
+    <value>开启</value>
+  </data>
+  <data name="CloseToTray.OffContent" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="CloseDialog.Minimize" xml:space="preserve">
+    <value>最小化</value>
+  </data>
+  <data name="CloseDialog.Title" xml:space="preserve">
+    <value>关闭窗口</value>
+  </data>
+  <data name="CloseDialog.Message" xml:space="preserve">
+    <value>要最小化到托盘继续后台运行，还是直接退出应用？</value>
+  </data>
+  <data name="CloseDialog.Exit" xml:space="preserve">
+    <value>直接退出</value>
+  </data>
+  <data name="CloseDialog.Remember" xml:space="preserve">
+    <value>记住我的选择，下次不再询问</value>
   </data>
 </root>

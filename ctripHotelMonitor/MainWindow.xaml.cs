@@ -31,9 +31,21 @@ public sealed partial class MainWindow : Window
     private int _onboardingStep = -1;
     private bool _onboardingActive;
     private bool _onboardingBusy;
+    private bool _forceClose;
+    private bool _closeDialogOpen;
 
     /// <summary>全局提醒浮层的标识，价格监控页通过它显示监控开关提示。</summary>
     public const string GrowlToken = "price-monitor";
+
+    /// <summary>标题栏副标题显示程序版本号（取前三位，例如 1.0.5）。</summary>
+    private static string DisplayVersion
+    {
+        get
+        {
+            Version? version = typeof(App).Assembly.GetName().Version;
+            return version is null ? "" : $"{version.Major}.{version.Minor}.{version.Build}";
+        }
+    }
 
 
     public MainWindow()
@@ -57,6 +69,8 @@ public sealed partial class MainWindow : Window
             : "Account.NotSignedIn";
 
         RestoreWindowSize();
+        if (TryGetAppWindow() is AppWindow windowForClose)
+            windowForClose.Closing += OnAppWindowClosing;
         // 使用原生 TitleBar 控件：扩展内容到标题栏区域，由控件自己处理拖动与返回/导航按钮。
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
@@ -331,8 +345,9 @@ public sealed partial class MainWindow : Window
             OnboardingTip.Target = target;
             OnboardingTip.Title = AppLanguage.Get(titleKey);
             OnboardingTip.Subtitle = AppLanguage.Get(bodyKey);
-            OnboardingTip.ActionButtonContent = AppLanguage.Get("Onboarding.Next");
-            OnboardingTip.CloseButtonContent = AppLanguage.Get("Onboarding.Skip");
+            bool isLastStep = index >= 6;
+            OnboardingTip.ActionButtonContent = AppLanguage.Get(isLastStep ? "Onboarding.Finish" : "Onboarding.Next");
+            OnboardingTip.CloseButtonContent = isLastStep ? string.Empty : AppLanguage.Get("Onboarding.Skip");
             OnboardingTip.IsOpen = true;
         }
         finally
@@ -730,7 +745,7 @@ public sealed partial class MainWindow : Window
     {
         Title = AppLanguage.Get("MainWindow.Title");
         AppTitleBar.Title = AppLanguage.Get("MainTitleBar.Title");
-        AppTitleBar.Subtitle = AppLanguage.Get("MainTitleBar.Subtitle");
+        AppTitleBar.Subtitle = DisplayVersion;
         if (_trayIcon is not null) _trayIcon.Tooltip = AppLanguage.Get("Tray.Tooltip");
         Menu1.Content = AppLanguage.Get("MonitorMenu.Content");
         Menu2.Content = AppLanguage.Get("AccountMenu.Content");
@@ -804,6 +819,10 @@ public sealed partial class MainWindow : Window
     private const int MinimumWindowWidth = 800;
     private const int MinimumWindowHeight = 600;
 
+    /// <summary>首次启动（尚未完成引导）时使用的默认窗口尺寸。</summary>
+    private const int FirstRunWindowWidth = 1600;
+    private const int FirstRunWindowHeight = 1060;
+
     /// <summary>
     /// 设置窗口最小尺寸。最小值不能超过当前显示器的工作区，否则窗口会永远比屏幕大：
     /// 例如 1440p 屏幕工作区约 1400px，而之前按设计稿写死的最小高度是 1408px，
@@ -829,8 +848,12 @@ public sealed partial class MainWindow : Window
         RectInt32 workArea = DisplayArea.GetFromWindowId(appWindow.Id, DisplayAreaFallback.Primary).WorkArea;
         // AppSettings 里的尺寸已经夹在 [600, 10000]，这里再夹到工作区，
         // 避免工作区比最小尺寸还小时 Math.Clamp 的 min > max 异常。
-        int width = Math.Min(workArea.Width, Math.Max(MinimumWindowWidth, AppSettings.WindowWidth));
-        int height = Math.Min(workArea.Height, Math.Max(MinimumWindowHeight, AppSettings.WindowHeight));
+        // 首次启动（未完成首启引导）使用固定的首次启动尺寸；完成引导后按上次关闭时大小恢复。
+        bool firstRun = !OnboardingStore.IsCompleted;
+        int desiredWidth = firstRun ? FirstRunWindowWidth : AppSettings.WindowWidth;
+        int desiredHeight = firstRun ? FirstRunWindowHeight : AppSettings.WindowHeight;
+        int width = Math.Min(workArea.Width, Math.Max(MinimumWindowWidth, desiredWidth));
+        int height = Math.Min(workArea.Height, Math.Max(MinimumWindowHeight, desiredHeight));
 
         // 用 Win32 外框尺寸，保证“关多大、开多大”。
         SetWindowPos(
@@ -881,9 +904,98 @@ public sealed partial class MainWindow : Window
     /// 窗口关闭后的清理：WebView2 关闭和托盘释放都可能阻塞，放到关闭流程之后执行，
     /// 并加 3 秒兜底，避免个别情况下进程迟迟不退出。
     /// </summary>
+    private async void OnAppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
+    {
+        if (_forceClose) return;
+
+        if (!AppSettings.CloseBehaviorChosen)
+        {
+            args.Cancel = true;
+            if (_closeDialogOpen) return;
+
+            _closeDialogOpen = true;
+            (bool? minimize, bool remember) = await ShowCloseChoiceAsync();
+            _closeDialogOpen = false;
+
+            if (minimize is null) return;
+            if (remember) AppSettings.SaveCloseBehavior(minimize.Value, remember: true);
+
+            if (minimize.Value)
+            {
+                HideToTray();
+            }
+            else
+            {
+                _forceClose = true;
+                Close();
+            }
+            return;
+        }
+
+        if (AppSettings.CloseToTray)
+        {
+            args.Cancel = true;
+            HideToTray();
+        }
+    }
+
+    private async Task<(bool? Minimize, bool Remember)> ShowCloseChoiceAsync()
+    {
+        try
+        {
+            var remember = new CheckBox
+            {
+                Content = AppLanguage.Get("CloseDialog.Remember"),
+                IsChecked = false
+            };
+            var panel = new StackPanel { Spacing = 12, MaxWidth = 420 };
+            panel.Children.Add(new TextBlock
+            {
+                Text = AppLanguage.Get("CloseDialog.Message"),
+                TextWrapping = TextWrapping.Wrap
+            });
+            panel.Children.Add(remember);
+
+            var dialog = new ContentDialog
+            {
+                XamlRoot = RootGrid.XamlRoot,
+                Title = AppLanguage.Get("CloseDialog.Title"),
+                Content = panel,
+                PrimaryButtonText = AppLanguage.Get("CloseDialog.Minimize"),
+                SecondaryButtonText = AppLanguage.Get("CloseDialog.Exit"),
+                CloseButtonText = AppLanguage.Get("Common.Cancel"),
+                DefaultButton = ContentDialogButton.Primary
+            };
+
+            ContentDialogResult result = await dialog.ShowAsync();
+            return (result switch
+            {
+                ContentDialogResult.Primary => true,
+                ContentDialogResult.Secondary => false,
+                _ => (bool?)null
+            }, remember.IsChecked == true);
+        }
+        catch (Exception)
+        {
+            return (null, false);
+        }
+    }
+
+    private void HideToTray()
+    {
+        try
+        {
+            TryGetAppWindow()?.Hide();
+        }
+        catch (Exception)
+        {
+        }
+    }
+
     private void ShutdownApplication()
     {
         Logger.Info("Application shutting down.");
+        WidgetBridge.MarkAppExited();
 
         _ = Task.Run(async () =>
         {
