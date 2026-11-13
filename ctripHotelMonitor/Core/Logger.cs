@@ -190,7 +190,7 @@ internal static class Logger
     /// 适合“忽略后仍可继续运行”的情况，例如网络重试、推送失败、可选功能不可用。
     /// </summary>
     /// <param name="message">发生了什么、有什么影响。</param>
-    /// <param name="exception">相关异常；可省略。异常内容会完整记录（不脱敏）。</param>
+    /// <param name="exception">相关异常；可省略。异常内容会写入日志，常见敏感字段会先脱敏。</param>
     /// <example>
     /// <code>Logger.Warn("Gotify push failed, will retry", exception);</code>
     /// </example>
@@ -325,7 +325,7 @@ internal static class Logger
     /// 只有需要自定义上报内容时才直接使用。
     /// </summary>
     /// <param name="source">错误来源，例如 <c>UI thread</c>。</param>
-    /// <param name="exception">要记录的异常；完整堆栈与内部异常都会保留（不脱敏）。</param>
+    /// <param name="exception">要记录的异常；完整堆栈与内部异常结构会保留，常见敏感字段会先脱敏。</param>
     /// <param name="errorLogPath">独立错误文件路径；为空时报告中不显示。</param>
     /// <param name="appLogPath">整程序日志路径；为空时报告中不显示。</param>
     /// <returns>可直接展示、复制或粘贴到 GitHub 问题的纯文本报告。</returns>
@@ -496,7 +496,7 @@ internal static class Logger
         string sanitized = SensitiveHeaderRegex.Replace(value, match =>
             $"{match.Groups["key"].Value}: [REDACTED]");
         sanitized = SensitiveJsonRegex.Replace(sanitized, match =>
-            $"{match.Groups["prefix"].Value}\"[REDACTED]\"");
+            $"\\\"{match.Groups["prefix"].Value}\\\"[REDACTED]\\\"");
         return SensitivePairRegex.Replace(sanitized, match =>
             $"{match.Groups["key"].Value}{match.Groups["separator"].Value}[REDACTED]");
     }
