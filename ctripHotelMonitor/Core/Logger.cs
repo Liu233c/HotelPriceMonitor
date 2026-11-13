@@ -496,7 +496,7 @@ internal static class Logger
         string sanitized = SensitiveHeaderRegex.Replace(value, match =>
             $"{match.Groups["key"].Value}: [REDACTED]");
         sanitized = SensitiveJsonRegex.Replace(sanitized, match =>
-            $"\\\"{match.Groups["prefix"].Value}\\\"[REDACTED]\\\"");
+            $"\"{match.Groups["prefix"].Value}\"[REDACTED]\"");
         return SensitivePairRegex.Replace(sanitized, match =>
             $"{match.Groups["key"].Value}{match.Groups["separator"].Value}[REDACTED]");
     }
