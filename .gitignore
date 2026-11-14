@@ -366,3 +366,7 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+# Local .NET CLI and SDK caches (machine IDs and telemetry)
+.dotnet-cli/
+.dotnet-home/
+.dotnet/
