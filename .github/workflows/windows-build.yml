@@ -1,0 +1,31 @@
+name: Windows build
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: 'true'
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore
+        run: dotnet restore .\ctripHotelMonitor\ctripHotelMonitor.csproj -p:Platform=x64
+
+      - name: Build unpackaged Debug (x64)
+        run: dotnet build .\ctripHotelMonitor\ctripHotelMonitor.csproj --configuration Debug --no-restore -p:Platform=x64 -p:WindowsPackageType=None
+
+      # No dotnet test step: the repository currently has no test project.
