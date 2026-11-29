@@ -1,0 +1,1161 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="MainTitleBar.Title" xml:space="preserve">
+    <value>酒店价格监控</value>
+  </data>
+  <data name="SettingsTitle.Text" xml:space="preserve">
+    <value>设置</value>
+  </data>
+  <data name="AppearanceHeading.Text" xml:space="preserve">
+    <value>颜色主题</value>
+  </data>
+  <data name="ThemeSetting.Header" xml:space="preserve">
+    <value>应用主题</value>
+  </data>
+  <data name="ThemeSetting.Description" xml:space="preserve">
+    <value>选择要显示的应用主题</value>
+  </data>
+  <data name="ThemeSystem.Content" xml:space="preserve">
+    <value>使用系统设置</value>
+  </data>
+  <data name="ThemeLight.Content" xml:space="preserve">
+    <value>浅色</value>
+  </data>
+  <data name="ThemeDark.Content" xml:space="preserve">
+    <value>深色</value>
+  </data>
+  <data name="LanguageSetting.Header" xml:space="preserve">
+    <value>应用语言</value>
+  </data>
+  <data name="LanguageSetting.Description" xml:space="preserve">
+    <value>选择应用显示语言</value>
+  </data>
+  <data name="LanguageEnglish.Content" xml:space="preserve">
+    <value>English</value>
+  </data>
+  <data name="LanguageChinese.Content" xml:space="preserve">
+    <value>简体中文</value>
+  </data>
+  <data name="MainWindow.Title" xml:space="preserve">
+    <value>酒店价格监控</value>
+  </data>
+  <data name="SettingsItem.Content" xml:space="preserve">
+    <value>设置</value>
+  </data>
+  <data name="PushTitle.Text" xml:space="preserve">
+    <value>消息推送</value>
+  </data>
+  <data name="PushMenu.Content" xml:space="preserve">
+    <value>消息推送</value>
+  </data>
+  <data name="HistoryMenu.Content" xml:space="preserve">
+    <value>降价历史</value>
+  </data>
+  <data name="MonitorMenu.Content" xml:space="preserve">
+    <value>价格监控</value>
+  </data>
+  <data name="PriceMonitorTitle.Text" xml:space="preserve">
+    <value>价格监控</value>
+  </data>
+  <data name="HistoryTitle.Text" xml:space="preserve">
+    <value>降价历史</value>
+  </data>
+  <data name="ClearHistoryCard.Description" xml:space="preserve">
+    <value>清空所有历史记录</value>
+  </data>
+  <data name="HistoryToggle.OffContent" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="HistoryToggle.OnContent" xml:space="preserve">
+    <value>开启</value>
+  </data>
+  <data name="IntervalCard.Description" xml:space="preserve">
+    <value>设置检测间隔（分钟），支持两位小数</value>
+  </data>
+  <data name="HistoryHeading.Text" xml:space="preserve">
+    <value>历史记录</value>
+  </data>
+  <data name="ExportHistoryButton.Content" xml:space="preserve">
+    <value>导出</value>
+  </data>
+  <data name="HistoryToggleCard.Header" xml:space="preserve">
+    <value>开启记录</value>
+  </data>
+  <data name="IntervalCard.Header" xml:space="preserve">
+    <value>检测间隔</value>
+  </data>
+  <data name="HistoryToggleCard.Description" xml:space="preserve">
+    <value>选择是否记录监控历史</value>
+  </data>
+  <data name="ClearHistoryCard.Header" xml:space="preserve">
+    <value>清空记录</value>
+  </data>
+  <data name="ClearHistoryButton.Content" xml:space="preserve">
+    <value>清空</value>
+  </data>
+  <data name="ExportHistoryCard.Header" xml:space="preserve">
+    <value>导出记录</value>
+  </data>
+  <data name="ExportHistoryCard.Description" xml:space="preserve">
+    <value>以 Excel 工作簿格式导出历史记录</value>
+  </data>
+  <data name="AccountMenu.Content" xml:space="preserve">
+    <value>账号管理</value>
+  </data>
+  <data name="AccountManagementTitle.Text" xml:space="preserve">
+    <value>账号管理</value>
+  </data>
+  <data name="HistoryOldPrice.Header" xml:space="preserve">
+    <value>原价</value>
+  </data>
+  <data name="HistoryNewPrice.Header" xml:space="preserve">
+    <value>现价</value>
+  </data>
+  <data name="HistoryDrop.Header" xml:space="preserve">
+    <value>降价</value>
+  </data>
+  <data name="History.EmptyDrops" xml:space="preserve">
+    <value>暂无降价记录</value>
+  </data>
+  <data name="History.ClearButton" xml:space="preserve">
+    <value>清空记录</value>
+  </data>
+  <data name="History.ClearTitle" xml:space="preserve">
+    <value>清空降价记录</value>
+  </data>
+  <data name="History.ClearConfirm" xml:space="preserve">
+    <value>确定要清空所有降价记录吗？此操作不可撤销。</value>
+  </data>
+  <data name="PushToken.Header" xml:space="preserve">
+    <value>应用 Token</value>
+  </data>
+  <data name="PushGotifyHeading.Text" xml:space="preserve">
+    <value>Gotify 推送</value>
+  </data>
+  <data name="PushServerUrl.Description" xml:space="preserve">
+    <value>填写服务器根地址，可包含反向代理路径；不要在末尾添加 /message</value>
+  </data>
+  <data name="PushPriority.Description" xml:space="preserve">
+    <value>优先级范围为 0–10，数值越高越重要</value>
+  </data>
+  <data name="PushTest" xml:space="preserve">
+    <value>测试 Gotify 推送</value>
+  </data>
+  <data name="PushServerUrl.Header" xml:space="preserve">
+    <value>服务器 URL</value>
+  </data>
+  <data name="PushPriority.Header" xml:space="preserve">
+    <value>优先级</value>
+  </data>
+  <data name="PushToken.Description" xml:space="preserve">
+    <value>填写 Gotify 应用令牌；令牌将保存在本机设置中</value>
+  </data>
+  <data name="Push.GotifyConfigurationInvalid" xml:space="preserve">
+    <value>请填写有效的 HTTP/HTTPS 服务器地址和应用令牌</value>
+  </data>
+  <data name="Push.GotifyTestTitle" xml:space="preserve">
+    <value>酒店价格监控测试</value>
+  </data>
+  <data name="Push.GotifyTestMessage" xml:space="preserve">
+    <value>这是一条 Gotify 测试消息。如果收到此消息，推送配置已生效。</value>
+  </data>
+  <data name="Push.GotifyTestSuccess" xml:space="preserve">
+    <value>测试消息已发送</value>
+  </data>
+  <data name="Push.GotifyNetworkError" xml:space="preserve">
+    <value>发送失败，请检查服务器地址、网络连接和令牌</value>
+  </data>
+  <data name="Push.GotifyTlsError" xml:space="preserve">
+    <value>TLS 安全连接失败，请检查服务器证书和 HTTPS 配置</value>
+  </data>
+  <data name="Push.GotifyHttpError" xml:space="preserve">
+    <value>Gotify 返回 HTTP 错误：{0}。请检查令牌和服务器配置</value>
+  </data>
+  <data name="JitterCard.Description" xml:space="preserve">
+    <value>在设定间隔附近加入少量随机变化（±10%）</value>
+  </data>
+  <data name="JitterCard.Header" xml:space="preserve">
+    <value>随机检测间隔</value>
+  </data>
+  <data name="Account.ProfileHeader" xml:space="preserve">
+    <value>携程账号</value>
+  </data>
+  <data name="Account.ProfileLoading" xml:space="preserve">
+    <value>正在加载账号信息…</value>
+  </data>
+  <data name="Account.ProfileUnavailable" xml:space="preserve">
+    <value>未能读取账号信息，请在账号管理页重新登录</value>
+  </data>
+  <data name="Account.RestoredCookies" xml:space="preserve">
+    <value>已恢复 {0} 个携程登录 Cookie</value>
+  </data>
+  <data name="Account.SavedCookies" xml:space="preserve">
+    <value>已自动同步并保存 {0} 个携程 Cookie</value>
+  </data>
+  <data name="Account.CookieSaveFailed" xml:space="preserve">
+    <value>登录 Cookie 已同步到当前运行，但本机加密保存失败</value>
+  </data>
+  <data name="Account.NotSignedIn" xml:space="preserve">
+    <value>尚未登录携程</value>
+  </data>
+  <data name="Account.MembershipUnknown" xml:space="preserve">
+    <value>登录后显示会员等级</value>
+  </data>
+  <data name="Account.Membership" xml:space="preserve">
+    <value>{0}</value>
+  </data>
+  <data name="Account.SignOut" xml:space="preserve">
+    <value>退出登录</value>
+  </data>
+  <data name="Account.SignOutTitle" xml:space="preserve">
+    <value>退出携程账号</value>
+  </data>
+  <data name="Account.SignOutConfirm" xml:space="preserve">
+    <value>确定退出登录并清除本机保存的携程 Cookie 吗？</value>
+  </data>
+  <data name="Account.WebViewError" xml:space="preserve">
+    <value>无法启动 WebView2：</value>
+  </data>
+  <data name="Common.Cancel" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="Price.FindRooms" xml:space="preserve">
+    <value>查找房型</value>
+  </data>
+  <data name="Price.Monitoring" xml:space="preserve">
+    <value>价格监控</value>
+  </data>
+  <data name="Price.WatchedRooms" xml:space="preserve">
+    <value>已添加的房型</value>
+  </data>
+  <data name="Price.WatchListEmpty" xml:space="preserve">
+    <value>暂未添加房型</value>
+  </data>
+  <data name="Price.SelectWatchedRoom" xml:space="preserve">
+    <value>选择房型查看图表</value>
+  </data>
+  <data name="Price.AddToMonitor" xml:space="preserve">
+    <value>添加</value>
+  </data>
+  <data name="Price.AddedToMonitor" xml:space="preserve">
+    <value>已添加</value>
+  </data>
+  <data name="Price.HotelId" xml:space="preserve">
+    <value>查找酒店</value>
+  </data>
+  <data name="Price.HotelIdPlaceholder" xml:space="preserve">
+    <value>输入携程酒店 ID</value>
+  </data>
+  <data name="Price.CheckIn" xml:space="preserve">
+    <value>入住日期</value>
+  </data>
+  <data name="Price.CheckOut" xml:space="preserve">
+    <value>离店日期</value>
+  </data>
+  <data name="Price.Fetch" xml:space="preserve">
+    <value>获取数据</value>
+  </data>
+  <data name="Price.EmptyState" xml:space="preserve">
+    <value>输入或搜索酒店 ID 并选择日期以查询房型和价格，日期留空时默认从今天入住一晚</value>
+  </data>
+  <data name="Price.InvalidHotelId" xml:space="preserve">
+    <value>请输入有效的数字酒店 ID。</value>
+  </data>
+  <data name="Price.CheckInInPast" xml:space="preserve">
+    <value>入住日期不能早于今天。</value>
+  </data>
+  <data name="Price.InvalidDateRange" xml:space="preserve">
+    <value>离店日期必须晚于入住日期。</value>
+  </data>
+  <data name="Price.Loading" xml:space="preserve">
+    <value>正在加载携程房型和价格…</value>
+  </data>
+  <data name="Price.RequestFailed" xml:space="preserve">
+    <value>获取房价失败：</value>
+  </data>
+  <data name="Price.ResultsCount" xml:space="preserve">
+    <value>找到 {0} 个房型</value>
+  </data>
+  <data name="Price.UnknownRoom" xml:space="preserve">
+    <value>未识别的房型</value>
+  </data>
+  <data name="Price.RoomPrice" xml:space="preserve">
+    <value>价格</value>
+  </data>
+  <data name="Price.OfferOptions" xml:space="preserve">
+    <value>价格与权益方案（{0}）</value>
+  </data>
+  <data name="Price.PriceUnavailable" xml:space="preserve">
+    <value>暂无价格</value>
+  </data>
+  <data name="Price.NoResults" xml:space="preserve">
+    <value>暂未识别到房型数据，请检查酒店 ID 或稍后重试。</value>
+  </data>
+  <data name="PushLocalHeading.Text" xml:space="preserve">
+    <value>本地通知</value>
+  </data>
+  <data name="PushSystemNotification.Header" xml:space="preserve">
+    <value>系统通知</value>
+  </data>
+  <data name="PushSystemNotification.Description" xml:space="preserve">
+    <value>价格低于设定值时发送 Windows 系统通知</value>
+  </data>
+  <data name="PushSound.Header" xml:space="preserve">
+    <value>提示音</value>
+  </data>
+  <data name="PushSound.Description" xml:space="preserve">
+    <value>价格低于设定值时播放所选音频</value>
+  </data>
+  <data name="PushNoSound" xml:space="preserve">
+    <value>未选择音频文件</value>
+  </data>
+  <data name="PushSelectFile" xml:space="preserve">
+    <value>选择文件</value>
+  </data>
+  <data name="PushResetSound" xml:space="preserve">
+    <value>重置</value>
+  </data>
+  <data name="PushEnabled" xml:space="preserve">
+    <value>开启</value>
+  </data>
+  <data name="PushDisabled" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="PushTestWindows" xml:space="preserve">
+    <value>测试 Windows 通知</value>
+  </data>
+  <data name="Push.WindowsTestTitle" xml:space="preserve">
+    <value>酒店价格监控</value>
+  </data>
+  <data name="Push.WindowsTestMessage" xml:space="preserve">
+    <value>这是一条 Windows 本地通知测试。</value>
+  </data>
+  <data name="Push.WindowsTestSuccess" xml:space="preserve">
+    <value>本地通知已发送；如果未显示，请检查系统通知和专注模式设置</value>
+  </data>
+  <data name="Account.WebViewBusy" xml:space="preserve">
+    <value>WebView2 数据目录正被其他进程占用，请关闭其他实例或残留的 msedgewebview2.exe 后重试</value>
+  </data>
+  <data name="Push.WindowsUnavailable" xml:space="preserve">
+    <value>当前系统无法发送通知（通知平台不可用）：{0}</value>
+  </data>
+  <data name="Push.WindowsTestFailedDetail" xml:space="preserve">
+    <value>本地通知发送失败：{0}</value>
+  </data>
+  <data name="Push.NotificationOpen" xml:space="preserve">
+    <value>打开应用</value>
+  </data>
+  <data name="Account.MissingGuid" xml:space="preserve">
+    <value>已保存的 Cookie 中没有携程 GUID，请先在账号管理页重新登录</value>
+  </data>
+  <data name="SecurityHeading.Text" xml:space="preserve">
+    <value>安全</value>
+  </data>
+  <data name="CookieEncryptionCard.Header" xml:space="preserve">
+    <value>加密保存登录 Cookie</value>
+  </data>
+  <data name="CookieEncryptionCard.Description" xml:space="preserve">
+    <value>开启后用 Windows DPAPI 加密保存，关闭则明文保存</value>
+  </data>
+  <data name="CookieEncryption.OnContent" xml:space="preserve">
+    <value>已加密</value>
+  </data>
+  <data name="CookieEncryption.OffContent" xml:space="preserve">
+    <value>明文</value>
+  </data>
+  <data name="Price.HotelSearchPlaceholder" xml:space="preserve">
+    <value>搜索酒店名称，选中自动填入 ID</value>
+  </data>
+  <data name="Price.MonitorOn" xml:space="preserve">
+    <value>开启监控</value>
+  </data>
+  <data name="Price.MonitorOff" xml:space="preserve">
+    <value>关闭监控</value>
+  </data>
+  <data name="Price.RemoveWatchedRoom" xml:space="preserve">
+    <value>移除</value>
+  </data>
+  <data name="Price.ChartEmpty" xml:space="preserve">
+    <value>暂无历史数据，开启监控后会自动记录</value>
+  </data>
+  <data name="Price.NextRefresh" xml:space="preserve">
+    <value>下次刷新 {0}</value>
+  </data>
+  <data name="Price.ClearWatchedRoomData" xml:space="preserve">
+    <value>清空记录</value>
+  </data>
+  <data name="Price.MonitorSwitchHeader" xml:space="preserve">
+    <value>监控开关</value>
+  </data>
+  <data name="Price.MonitorSwitchDescription" xml:space="preserve">
+    <value>开启后按间隔自动查询已添加房型的价格</value>
+  </data>
+  <data name="Price.ExpectedPriceHeader" xml:space="preserve">
+    <value>预期价格</value>
+  </data>
+  <data name="Price.ExpectedPriceDescription" xml:space="preserve">
+    <value>低于该价格时推送提醒</value>
+  </data>
+  <data name="Price.PushSettingsHeader" xml:space="preserve">
+    <value>推送设置</value>
+  </data>
+  <data name="Price.PushSettingsDescription" xml:space="preserve">
+    <value>配置 Gotify / 系统通知与提示音</value>
+  </data>
+  <data name="ClearHistoryConfirm" xml:space="preserve">
+    <value>确定清空所有已保存的价格历史吗？此操作不可撤销。</value>
+  </data>
+  <data name="ChartAnimationCard.Description" xml:space="preserve">
+    <value>刷新时价格曲线与数字的过渡动画</value>
+  </data>
+  <data name="ChartAnimation.OnContent" xml:space="preserve">
+    <value>开启</value>
+  </data>
+  <data name="ChartAnimation.OffContent" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="ChartAnimationCard.Header" xml:space="preserve">
+    <value>图表动画</value>
+  </data>
+  <data name="Account.NameNotSet" xml:space="preserve">
+    <value>未设置用户名</value>
+  </data>
+  <data name="IntervalCard.Unit" xml:space="preserve">
+    <value>分钟</value>
+  </data>
+  <data name="PushGotifyNotification.Header" xml:space="preserve">
+    <value>Gotify 通知</value>
+  </data>
+  <data name="PushGotifyNotification.Description" xml:space="preserve">
+    <value>价格低于预期价时推送到 Gotify</value>
+  </data>
+  <data name="Push.AlertTitle" xml:space="preserve">
+    <value>价格提醒</value>
+  </data>
+  <data name="Push.AlertMessage" xml:space="preserve">
+    <value>酒店：{0}
+房型：{1}
+入住：{2} 至 {3}
+现价：{4}（预期 {5}）</value>
+  </data>
+  <data name="Push.AlertHotelFallback" xml:space="preserve">
+    <value>{0}</value>
+  </data>
+  <data name="Price.RoomLoading" xml:space="preserve">
+    <value>正在获取房型数据…</value>
+  </data>
+  <data name="Tray.Tooltip" xml:space="preserve">
+    <value>酒店价格监控</value>
+  </data>
+  <data name="Tray.OpenWindow" xml:space="preserve">
+    <value>打开窗口</value>
+  </data>
+  <data name="Tray.StartMonitoring" xml:space="preserve">
+    <value>开启监控</value>
+  </data>
+  <data name="Tray.StopMonitoring" xml:space="preserve">
+    <value>关闭监控</value>
+  </data>
+  <data name="Tray.Exit" xml:space="preserve">
+    <value>退出</value>
+  </data>
+  <data name="Monitor.StartedTitle" xml:space="preserve">
+    <value>监控已开启</value>
+  </data>
+  <data name="Monitor.StartedMessage" xml:space="preserve">
+    <value>已开始每 {0} 分钟自动查询价格</value>
+  </data>
+  <data name="Monitor.StoppedTitle" xml:space="preserve">
+    <value>监控已关闭</value>
+  </data>
+  <data name="Monitor.StoppedMessage" xml:space="preserve">
+    <value>已停止自动查询价格</value>
+  </data>
+  <data name="Monitor.NeedRoomsTitle" xml:space="preserve">
+    <value>无法开启监控</value>
+  </data>
+  <data name="Monitor.NeedRoomsMessage" xml:space="preserve">
+    <value>请先在“查找房型”里添加要监控的房型</value>
+  </data>
+  <data name="Tray.Notifications" xml:space="preserve">
+    <value>通知</value>
+  </data>
+  <data name="Tray.WindowsNotifications" xml:space="preserve">
+    <value>Windows 通知</value>
+  </data>
+  <data name="Tray.GotifyNotifications" xml:space="preserve">
+    <value>Gotify 通知</value>
+  </data>
+  <data name="Price.PolicyDetails" xml:space="preserve">
+    <value>政策与权益</value>
+  </data>
+  <data name="Account.LoadingWebView" xml:space="preserve">
+    <value>正在加载账号页面…</value>
+  </data>
+  <data name="Account.LoggedInHint" xml:space="preserve">
+    <value>当前账号已登录，点击下方按钮可添加更多携程账号</value>
+  </data>
+  <data name="Account.GoToLogin" xml:space="preserve">
+    <value>去登录</value>
+  </data>
+  <data name="Onboarding.Next" xml:space="preserve">
+    <value>下一步</value>
+  </data>
+  <data name="Onboarding.Skip" xml:space="preserve">
+    <value>跳过</value>
+  </data>
+  <data name="Onboarding.Account.Title" xml:space="preserve">
+    <value>账号管理</value>
+  </data>
+  <data name="Onboarding.Account.Body" xml:space="preserve">
+    <value>先在“账号管理”里登录携程账号；未登录时无法获取数据。</value>
+  </data>
+  <data name="Onboarding.Search.Title" xml:space="preserve">
+    <value>搜索酒店</value>
+  </data>
+  <data name="Onboarding.Search.Body" xml:space="preserve">
+    <value>输入酒店名称，选择后会同时填入酒店 ID；亦可直接在右侧填入 ID</value>
+  </data>
+  <data name="Onboarding.CheckIn.Title" xml:space="preserve">
+    <value>入住日期</value>
+  </data>
+  <data name="Onboarding.CheckIn.Body" xml:space="preserve">
+    <value>在这里选择入住日期；离店日期留空时默认住一晚。</value>
+  </data>
+  <data name="Onboarding.Fetch.Title" xml:space="preserve">
+    <value>获取数据</value>
+  </data>
+  <data name="Onboarding.Fetch.Body" xml:space="preserve">
+    <value>点击“获取数据”查询该酒店的房型和价格。</value>
+  </data>
+  <data name="Onboarding.MonitorTab.Title" xml:space="preserve">
+    <value>价格监控</value>
+  </data>
+  <data name="Onboarding.MonitorTab.Body" xml:space="preserve">
+    <value>查询后切换到“价格监控”，查看已添加房型的价格曲线。</value>
+  </data>
+  <data name="Onboarding.ExpectedPrice.Title" xml:space="preserve">
+    <value>预期价格</value>
+  </data>
+  <data name="Onboarding.ExpectedPrice.Body" xml:space="preserve">
+    <value>设置预期价格；价格低于它时会通过系统通知或 Gotify 推送提醒。</value>
+  </data>
+  <data name="Onboarding.MonitorToggle.Title" xml:space="preserve">
+    <value>开启监控</value>
+  </data>
+  <data name="Onboarding.MonitorToggle.Body" xml:space="preserve">
+    <value>最后点击“开启监控”，应用会按检测间隔自动查询价格。</value>
+  </data>
+  <data name="ErrorReport.Title" xml:space="preserve">
+    <value>出现意外错误</value>
+  </data>
+  <data name="ErrorReport.Message" xml:space="preserve">
+    <value>程序遇到了意外错误，但已尝试继续运行。请在 GitHub 上提交问题，并附上下方未脱敏的完整日志；点击“前往 GitHub 报告”会自动复制日志。</value>
+  </data>
+  <data name="ErrorReport.PreviousCrashMessage" xml:space="preserve">
+    <value>上次运行时发生了未处理的错误并已退出。请在 GitHub 上提交问题，并附上下方未脱敏的完整日志；点击“前往 GitHub 报告”会自动复制日志。</value>
+  </data>
+  <data name="ErrorReport.Send" xml:space="preserve">
+    <value>前往 GitHub 报告</value>
+  </data>
+  <data name="ErrorReport.Copy" xml:space="preserve">
+    <value>复制日志</value>
+  </data>
+  <data name="ErrorReport.Copied" xml:space="preserve">
+    <value>日志已复制到剪贴板</value>
+  </data>
+  <data name="ErrorReport.CopyFailed" xml:space="preserve">
+    <value>复制失败，请手动选择上方文本</value>
+  </data>
+  <data name="ErrorReport.Close" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="ErrorReport.OpenLogFolder" xml:space="preserve">
+    <value>打开日志文件夹</value>
+  </data>
+  <data name="AboutHeading.Text" xml:space="preserve">
+    <value>关于</value>
+  </data>
+  <data name="PrivacyCard.Header" xml:space="preserve">
+    <value>隐私政策</value>
+  </data>
+  <data name="PrivacyCard.Description" xml:space="preserve">
+    <value>查看应用如何处理登录信息与本地数据</value>
+  </data>
+  <data name="PrivacyButton.Content" xml:space="preserve">
+    <value>查看</value>
+  </data>
+  <data name="RepositoryCard.Header" xml:space="preserve">
+    <value>项目仓库</value>
+  </data>
+  <data name="RepositoryCard.Description" xml:space="preserve">
+    <value>https://github.com/Liu233c/HotelPriceMonitor</value>
+  </data>
+  <data name="RepositoryButton.Content" xml:space="preserve">
+    <value>打开</value>
+  </data>
+  <data name="Privacy.Title" xml:space="preserve">
+    <value>隐私政策</value>
+  </data>
+  <data name="Privacy.Body" xml:space="preserve">
+    <value>首次使用前，请阅读并同意隐私政策。应用仅在本机保存酒店平台登录 Cookie、监控配置和价格记录，不会上传到开发者服务器。</value>
+  </data>
+  <data name="Privacy.Accept" xml:space="preserve">
+    <value>同意并继续</value>
+  </data>
+  <data name="Privacy.Decline" xml:space="preserve">
+    <value>不同意并退出</value>
+  </data>
+  <data name="Privacy.Link" xml:space="preserve">
+    <value>《隐私政策》</value>
+  </data>
+  <data name="TestErrorCard.Header" xml:space="preserve">
+    <value>测试错误提醒</value>
+  </data>
+  <data name="TestErrorCard.Description" xml:space="preserve">
+    <value>故意抛出一个未处理的错误，检查完整日志与 GitHub 上报弹窗</value>
+  </data>
+  <data name="TestErrorButton.Content" xml:space="preserve">
+    <value>测试提醒</value>
+  </data>
+  <data name="IntervalRiskTip.Title" xml:space="preserve">
+    <value>检测间隔提醒</value>
+  </data>
+  <data name="IntervalRiskTip.Subtitle" xml:space="preserve">
+    <value>间隔太短可能触发携程风控，建议不低于 1 分钟。</value>
+  </data>
+  <data name="IntervalRiskTip.Close" xml:space="preserve">
+    <value>知道了</value>
+  </data>
+  <data name="LoginPromptTip.Title" xml:space="preserve">
+    <value>需要登录</value>
+  </data>
+  <data name="LoginPromptTip.Subtitle" xml:space="preserve">
+    <value>登录携程后才能搜索酒店、获取房型并开启监控。</value>
+  </data>
+  <data name="LoginPromptTip.Action" xml:space="preserve">
+    <value>去登录</value>
+  </data>
+  <data name="LoginPromptTip.Close" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="HistoryItem.Header" xml:space="preserve">
+    <value>项目</value>
+  </data>
+  <data name="HistoryStatus.Header" xml:space="preserve">
+    <value>状态</value>
+  </data>
+  <data name="History.StatusNotPushed" xml:space="preserve">
+    <value>未推送</value>
+  </data>
+  <data name="History.StatusPushed" xml:space="preserve">
+    <value>已推送</value>
+  </data>
+  <data name="AppDisplayName" xml:space="preserve">
+    <value>酒店价格监控</value>
+  </data>
+  <data name="AppDescription" xml:space="preserve">
+    <value>查询酒店房型价格，记录价格历史与降价记录，并在价格达到预期时提醒。</value>
+  </data>
+  <data name="MainTitleBar.Subtitle" xml:space="preserve">
+    <value>降价提醒</value>
+  </data>
+  <data name="Onboarding.Finish" xml:space="preserve">
+    <value>完成</value>
+  </data>
+  <data name="WidgetProviderDisplayName" xml:space="preserve">
+    <value>酒店价格监控</value>
+  </data>
+  <data name="CloseToTrayCard.Header" xml:space="preserve">
+    <value>关闭窗口时最小化到托盘</value>
+  </data>
+  <data name="CloseToTrayCard.Description" xml:space="preserve">
+    <value>关闭主窗口后继续在后台运行和监控，可从托盘重新打开</value>
+  </data>
+  <data name="CloseToTray.OnContent" xml:space="preserve">
+    <value>开启</value>
+  </data>
+  <data name="CloseToTray.OffContent" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="CloseDialog.Minimize" xml:space="preserve">
+    <value>最小化</value>
+  </data>
+  <data name="CloseDialog.Title" xml:space="preserve">
+    <value>关闭窗口</value>
+  </data>
+  <data name="CloseDialog.Message" xml:space="preserve">
+    <value>要最小化到托盘继续后台运行，还是直接退出应用？</value>
+  </data>
+  <data name="CloseDialog.Exit" xml:space="preserve">
+    <value>直接退出</value>
+  </data>
+  <data name="CloseDialog.Remember" xml:space="preserve">
+    <value>记住我的选择，下次不再询问</value>
+  </data>
+  <data name="ProxyForm.Scheme" xml:space="preserve">
+    <value>类型</value>
+  </data>
+  <data name="ProxyPool.OffContent" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="ProxyDialog.TestFail" xml:space="preserve">
+    <value>连接失败：{0}</value>
+  </data>
+  <data name="ProxyForm.Port" xml:space="preserve">
+    <value>端口 *</value>
+  </data>
+  <data name="NetworkHeading.Text" xml:space="preserve">
+    <value>网络</value>
+  </data>
+  <data name="ProxyStrategy.RoundRobin" xml:space="preserve">
+    <value>轮询</value>
+  </data>
+  <data name="ProxyDialog.Save" xml:space="preserve">
+    <value>保存</value>
+  </data>
+  <data name="ProxyForm.Username" xml:space="preserve">
+    <value>用户名（可选）</value>
+  </data>
+  <data name="ProxyDialog.Add" xml:space="preserve">
+    <value>新增</value>
+  </data>
+  <data name="ProxyPool.OnContent" xml:space="preserve">
+    <value>开启</value>
+  </data>
+  <data name="ProxyForm.Host" xml:space="preserve">
+    <value>主机地址 *</value>
+  </data>
+  <data name="ProxyStrategyCard.Header" xml:space="preserve">
+    <value>选择策略</value>
+  </data>
+  <data name="ProxyStrategy.Random" xml:space="preserve">
+    <value>随机</value>
+  </data>
+  <data name="ProxyDialog.Title" xml:space="preserve">
+    <value>管理代理节点</value>
+  </data>
+  <data name="ProxyDialog.Testing" xml:space="preserve">
+    <value>正在测试…</value>
+  </data>
+  <data name="ProxyNodesCard.Header" xml:space="preserve">
+    <value>代理节点</value>
+  </data>
+  <data name="ProxyDialog.Test" xml:space="preserve">
+    <value>测试</value>
+  </data>
+  <data name="ProxyDialog.TestOk" xml:space="preserve">
+    <value>连接成功，耗时 {0}</value>
+  </data>
+  <data name="ProxyForm.Name" xml:space="preserve">
+    <value>名称（可选）</value>
+  </data>
+  <data name="ProxyDialog.Invalid" xml:space="preserve">
+    <value>请填写有效的主机和端口</value>
+  </data>
+  <data name="ProxyStrategy.Failover" xml:space="preserve">
+    <value>顺序切换</value>
+  </data>
+  <data name="ProxyDialog.Delete" xml:space="preserve">
+    <value>删除</value>
+  </data>
+  <data name="ProxyPoolCard.Description" xml:space="preserve">
+    <value>携程接口查询走自定义代理，登录页仍使用系统网络</value>
+  </data>
+  <data name="ProxyPoolCard.Header" xml:space="preserve">
+    <value>启用代理池</value>
+  </data>
+  <data name="ProxyNodesButton.Content" xml:space="preserve">
+    <value>管理</value>
+  </data>
+  <data name="ProxyStrategyCard.Description" xml:space="preserve">
+    <value>轮询会依次使用每个节点；顺序切换会优先使用靠前的可用节点</value>
+  </data>
+  <data name="ProxyDialog.AutoHint" xml:space="preserve">
+    <value>修改右侧内容会实时更新当前节点，点击“保存”后生效</value>
+  </data>
+  <data name="ProxyDialog.EmptyHint" xml:space="preserve">
+    <value>暂无节点，请在右侧填写带 * 的必填项</value>
+  </data>
+  <data name="ProxyDialog.MissingTitle" xml:space="preserve">
+    <value>请填写完整</value>
+  </data>
+  <data name="ProxyDialog.MissingBody" xml:space="preserve">
+    <value>主机地址和端口为必填项，填写后会自动保存到当前节点。</value>
+  </data>
+  <data name="ProxyPoolCard.NoNodesWarning" xml:space="preserve">
+    <value>已开启代理池，但尚未添加节点，当前仍将直连</value>
+  </data>
+  <data name="ProxyPoolCard.NeedNodesTitle" xml:space="preserve">
+    <value>尚未添加代理节点</value>
+  </data>
+  <data name="ProxyPoolCard.NeedNodesMessage" xml:space="preserve">
+    <value>已开启代理开关，但当前没有可用节点；请点击“管理”添加至少一个代理节点，否则请求仍会直连。</value>
+  </data>
+  <data name="ProxyNodesCard.CountDescription" xml:space="preserve">
+    <value>已配置 {0} 个节点（支持 HTTP / HTTPS，密码经 DPAPI 加密保存）</value>
+  </data>
+  <data name="ProxyNodesCard.EmptyDescription" xml:space="preserve">
+    <value>尚未配置节点；点击“管理”添加 HTTP / HTTPS 代理（支持用户名密码）</value>
+  </data>
+  <data name="ProxyForm.PasswordOptional" xml:space="preserve">
+    <value>密码（可选）</value>
+  </data>
+  <data name="ProxyForm.PasswordSavedHint" xml:space="preserve">
+    <value>已保存密码，留空则保持不变</value>
+  </data>
+  <data name="ProxyForm.ClearPassword" xml:space="preserve">
+    <value>清除已保存密码</value>
+  </data>
+  <data name="ProxyForm.NamePlaceholder" xml:space="preserve">
+    <value>自定义节点名称</value>
+  </data>
+  <data name="ProxyForm.HostPlaceholder" xml:space="preserve">
+    <value>例如：127.0.0.1 或 proxy.example.com</value>
+  </data>
+  <data name="ProxyForm.PortPlaceholder" xml:space="preserve">
+    <value>1 - 65535，例如 7890</value>
+  </data>
+  <data name="ProxyForm.UsernamePlaceholder" xml:space="preserve">
+    <value>需要认证时填写</value>
+  </data>
+  <data name="ProxyDialog.DraftNode" xml:space="preserve">
+    <value>新节点草稿</value>
+  </data>
+  <data name="ProxyDialog.DraftBadge" xml:space="preserve">
+    <value>[草稿] {0}</value>
+  </data>
+  <data name="ProxyDialog.CommitDraft" xml:space="preserve">
+    <value>添加到列表</value>
+  </data>
+  <data name="ProxyDialog.DiscardDraft" xml:space="preserve">
+    <value>丢弃草稿</value>
+  </data>
+  <data name="ProxyDialog.DraftHint" xml:space="preserve">
+    <value>正在编辑草稿：带 * 为必填项，填好后点击“添加到列表”或直接点“保存”</value>
+  </data>
+  <data name="ProxyDialog.DraftReadyHint" xml:space="preserve">
+    <value>草稿校验通过，点击“添加到列表”或“保存”即可生效</value>
+  </data>
+  <data name="ProxyDialog.DraftParsedHint" xml:space="preserve">
+    <value>已自动识别代理协议、主机地址和端口</value>
+  </data>
+  <data name="ProxyDialog.AddedHint" xml:space="preserve">
+    <value>已添加到列表；修改右侧内容会自动更新，最后请点“保存”</value>
+  </data>
+  <data name="ProxyDialog.PasswordClearedHint" xml:space="preserve">
+    <value>已清除该节点的保存密码</value>
+  </data>
+  <data name="ProxyDialog.ErrorTitle" xml:space="preserve">
+    <value>输入有误</value>
+  </data>
+  <data name="ProxyDialog.DuplicateTitle" xml:space="preserve">
+    <value>节点重复</value>
+  </data>
+  <data name="ProxyDialog.MissingHost" xml:space="preserve">
+    <value>请输入主机地址（必填），例如 127.0.0.1 或 proxy.example.com。</value>
+  </data>
+  <data name="ProxyDialog.InvalidHost" xml:space="preserve">
+    <value>主机地址格式无效：请填写域名、IPv4 或 IPv6，不要包含空格或路径。</value>
+  </data>
+  <data name="ProxyDialog.MissingPort" xml:space="preserve">
+    <value>请输入端口号（必填），范围为 1 – 65535。</value>
+  </data>
+  <data name="ProxyDialog.InvalidPort" xml:space="preserve">
+    <value>端口号无效：请输入 1 – 65535 之间的整数。</value>
+  </data>
+  <data name="ProxyDialog.PasswordWithoutUsername" xml:space="preserve">
+    <value>填写密码时必须同时填写用户名；若不需要认证，请清空密码。</value>
+  </data>
+  <data name="ProxyDialog.DuplicateBody" xml:space="preserve">
+    <value>列表中已存在相同协议、主机、端口和用户名的节点，请勿重复添加。</value>
+  </data>
+  <data name="Price.StayRange" xml:space="preserve">
+    <value>入住 {0} · 退房 {1}</value>
+  </data>
+  <data name="Common.NotSet" xml:space="preserve">
+    <value>未设置</value>
+  </data>
+  <data name="Price.RefreshNow" xml:space="preserve">
+    <value>立即刷新</value>
+  </data>
+  <data name="JitterToggle.OnContent" xml:space="preserve">
+    <value>开</value>
+  </data>
+  <data name="JitterToggle.OffContent" xml:space="preserve">
+    <value>关</value>
+  </data>
+  <data name="ExportHistory.EmptyTitle" xml:space="preserve">
+    <value>暂无历史记录</value>
+  </data>
+  <data name="ExportHistory.EmptyMessage" xml:space="preserve">
+    <value>当前还没有价格采样记录，无法导出 CSV。</value>
+  </data>
+  <data name="ExportHistory.SuccessTitle" xml:space="preserve">
+    <value>导出完成</value>
+  </data>
+  <data name="ExportHistory.SuccessMessage" xml:space="preserve">
+    <value>已成功导出 {0} 条历史记录。</value>
+  </data>
+  <data name="Push.GotifyNotConfiguredTitle" xml:space="preserve">
+    <value>尚未填写 Gotify 配置</value>
+  </data>
+  <data name="Push.GotifyNotConfiguredMessage" xml:space="preserve">
+    <value>已开启 Gotify 推送，请填写服务器 URL 与应用 Token，否则无法发送推送。</value>
+  </data>
+  <data name="Price.ChartCurrent" xml:space="preserve">
+    <value>当前 ¥{0}</value>
+  </data>
+  <data name="Price.ChartMin" xml:space="preserve">
+    <value>最低 ¥{0}</value>
+  </data>
+  <data name="Price.ChartMax" xml:space="preserve">
+    <value>最高 ¥{0}</value>
+  </data>
+  <data name="Price.ChartTarget" xml:space="preserve">
+    <value>目标 ¥{0}</value>
+  </data>
+  <data name="Price.ChartTargetReached" xml:space="preserve">
+    <value>已低于目标 ¥{0}</value>
+  </data>
+  <data name="Price.ChartTargetMet" xml:space="preserve">
+    <value>已达目标价</value>
+  </data>
+  <data name="Price.ChartTargetGap" xml:space="preserve">
+    <value>距目标还差 ¥{0}</value>
+  </data>
+  <data name="Price.BadgeReached" xml:space="preserve">
+    <value>已达标</value>
+  </data>
+  <data name="Price.BadgeTarget" xml:space="preserve">
+    <value>目标 ¥{0}</value>
+  </data>
+  <data name="Price.RoomAddedTitle" xml:space="preserve">
+    <value>已添加到监控</value>
+  </data>
+  <data name="Price.RoomAddedMessage" xml:space="preserve">
+    <value>已添加「{0}」到监控列表。</value>
+  </data>
+  <data name="BadgeNotificationCard.Header" xml:space="preserve">
+    <value>任务栏角标</value>
+  </data>
+  <data name="BadgeNotificationCard.Description" xml:space="preserve">
+    <value>开启监控或收到推送消息时在任务栏图标上显示状态角标</value>
+  </data>
+  <data name="BadgeNotification.OnContent" xml:space="preserve">
+    <value>开启</value>
+  </data>
+  <data name="BadgeNotification.OffContent" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="Push.SessionExpiredTitle" xml:space="preserve">
+    <value>携程登录态已过期</value>
+  </data>
+  <data name="Push.SessionExpiredMessage" xml:space="preserve">
+    <value>当前携程登录状态已失效，价格监控可能无法获取最新房型价格，请前往账号管理重新登录。</value>
+  </data>
+  <data name="Push.SessionExpiredAction" xml:space="preserve">
+    <value>前往登录</value>
+  </data>
+  <data name="Push.SessionExpiredLater" xml:space="preserve">
+    <value>稍后</value>
+  </data>
+  <data name="Price.ExpiredRoomsCleanedTitle" xml:space="preserve">
+    <value>已清理过期房型</value>
+  </data>
+  <data name="Price.ExpiredRoomsCleanedMessage" xml:space="preserve">
+    <value>已自动移除 {0} 个入住日期已过期的监控房型：</value>
+  </data>
+  <data name="Common.GotIt" xml:space="preserve">
+    <value>知道了</value>
+  </data>
+  <data name="Price.SearchPrompt" xml:space="preserve">
+    <value>输入酒店名称来搜索</value>
+  </data>
+  <data name="Price.SearchingHotels" xml:space="preserve">
+    <value>正在搜索…</value>
+  </data>
+  <data name="Price.SearchNoResults" xml:space="preserve">
+    <value>未找到相关酒店</value>
+  </data>
+  <data name="Account.ListHeader" xml:space="preserve">
+    <value>已保存账号</value>
+  </data>
+  <data name="Account.ListCount" xml:space="preserve">
+    <value>已保存 {0} 个携程账号，可随时一键切换对比不同会员价</value>
+  </data>
+  <data name="Account.AddAccount" xml:space="preserve">
+    <value>添加账号</value>
+  </data>
+  <data name="Account.CancelAdd" xml:space="preserve">
+    <value>取消添加</value>
+  </data>
+  <data name="Account.AddingBanner" xml:space="preserve">
+    <value>正在添加新账号，请在下方登录新的携程账号；取消不会影响已保存账号。</value>
+  </data>
+  <data name="Account.ActiveBadge" xml:space="preserve">
+    <value>当前使用</value>
+  </data>
+  <data name="Account.Switch" xml:space="preserve">
+    <value>切换</value>
+  </data>
+  <data name="Account.Remove" xml:space="preserve">
+    <value>移除账号</value>
+  </data>
+  <data name="Account.RemoveTitle" xml:space="preserve">
+    <value>移除已保存账号</value>
+  </data>
+  <data name="Account.RemoveConfirm" xml:space="preserve">
+    <value>确定要移除账号“{0}”并清除其本机 Cookie 吗？</value>
+  </data>
+  <data name="Account.SwitchedTitle" xml:space="preserve">
+    <value>已切换账号</value>
+  </data>
+  <data name="Account.SwitchedMessage" xml:space="preserve">
+    <value>当前活跃账号已切换为 {0}</value>
+  </data>
+  <data name="Account.AddedTitle" xml:space="preserve">
+    <value>账号已添加</value>
+  </data>
+  <data name="Account.AddedMessage" xml:space="preserve">
+    <value>已保存并切换到新登录的携程账号</value>
+  </data>
+  <data name="Account.ManageAccounts" xml:space="preserve">
+    <value>管理账号</value>
+  </data>
+  <data name="Account.SignOutCurrent" xml:space="preserve">
+    <value>退出当前账号</value>
+  </data>
+  <data name="Account.ExpandMore" xml:space="preserve">
+    <value>展开其余 {0} 个账号</value>
+  </data>
+  <data name="Account.CollapseMore" xml:space="preserve">
+    <value>收起更多账号</value>
+  </data>
+  <data name="Price.RecentSearches" xml:space="preserve">
+    <value>最近搜索</value>
+  </data>
+  <data name="Price.ClearRecentSearches" xml:space="preserve">
+    <value>清空</value>
+  </data>
+  <data name="Price.RemoveRecentSearch" xml:space="preserve">
+    <value>移除该条记录</value>
+  </data>
+</root>

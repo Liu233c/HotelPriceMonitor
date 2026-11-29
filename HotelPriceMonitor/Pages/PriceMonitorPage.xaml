@@ -1,0 +1,732 @@
+<Page
+    x:Class="HotelPriceMonitor.Pages.PriceMonitorPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:HotelPriceMonitor.Controls"
+    xmlns:local="using:HotelPriceMonitor.Pages"
+    xmlns:media="using:Microsoft.UI.Xaml.Media">
+        <Page.Resources>
+        <!-- 价格权益方案标签与排版样式：绑定 ThemeResource，随浅/深/高对比度主题自动刷新 -->
+        <Style x:Key="OfferTagSuccessBorderStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource SystemFillColorSuccessBackgroundBrush}" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="7,2" />
+        </Style>
+        <Style x:Key="OfferTagNeutralBorderStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource ControlFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="7,1.5" />
+        </Style>
+        <Style x:Key="OfferTagSuccessTextStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style x:Key="OfferTagPrimaryTextStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+        </Style>
+        <Style x:Key="OfferTagMutedTextStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style x:Key="OfferDetailTextStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="OfferPriceTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="OfferRowContainerStyle" TargetType="Border">
+            <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+            <Setter Property="Padding" Value="4,10" />
+        </Style>
+        <Style x:Key="WatchedSubtitleTextStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style x:Key="WatchedPriceTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+        </Style>
+
+        <DataTemplate x:Key="RoomCardTemplate" x:DataType="local:RoomGroupItem">
+            <!-- 根容器不设底色与边框：展开时避免外层底框在第 1 帧瞬间拉高形成空白块并压住下方正在让位的卡片 -->
+            <StackPanel MinWidth="0" HorizontalAlignment="Stretch" VerticalAlignment="Top"
+                        CornerRadius="8" Background="Transparent"
+                        controls:CardShadow.IsEnabled="True"
+                        PointerEntered="RoomCard_PointerEntered"
+                        PointerExited="RoomCard_PointerExited">
+                <StackPanel.TranslationTransition>
+                    <Vector3Transition Duration="0:0:0.16" />
+                </StackPanel.TranslationTransition>
+                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1,1,1,0" CornerRadius="8,8,0,0" MinWidth="0">
+                    <Grid Height="188" MinWidth="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="1.25*" />
+                        </Grid.ColumnDefinitions>
+                        <Border MinWidth="0" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                            <Grid>
+                                <FlipView MinWidth="0" CornerRadius="0" Loaded="RoomImageFlip_Loaded"
+                                          PointerEntered="RoomImageFlip_PointerEntered"
+                                          ItemsSource="{x:Bind Images}" Background="Transparent"
+                                          BorderThickness="0"
+                                          HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                                    <FlipView.ItemContainerStyle>
+                                        <Style TargetType="FlipViewItem">
+                                            <!-- 默认 FlipViewItem 带圆角，右侧交界会被削圆；换成无圆角的纯内容容器 -->
+                                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                                            <Setter Property="Padding" Value="0" />
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="FlipViewItem">
+                                                        <ContentPresenter Content="{TemplateBinding Content}"
+                                                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                                          HorizontalAlignment="Stretch"
+                                                                          VerticalAlignment="Stretch" />
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </FlipView.ItemContainerStyle>
+                                    <FlipView.ItemTemplate>
+                                        <DataTemplate x:DataType="media:ImageSource">
+                                            <Image Source="{x:Bind}" Stretch="UniformToFill" Opacity="0"
+                                                   Loaded="RoomCardImage_Loaded"
+                                                   ImageOpened="RoomCardImage_ImageOpened"
+                                                   ImageFailed="RoomCardImage_ImageOpened">
+                                                <Image.OpacityTransition>
+                                                    <ScalarTransition Duration="0:0:0.22" />
+                                                </Image.OpacityTransition>
+                                            </Image>
+                                        </DataTemplate>
+                                    </FlipView.ItemTemplate>
+                                </FlipView>
+
+                                <Path Fill="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                      Data="M0,0 L8,0 A8,8 0 0 0 0,8 Z"
+                                      Width="8" Height="8"
+                                      HorizontalAlignment="Left" VerticalAlignment="Top"
+                                      IsHitTestVisible="False" />
+
+                                <!-- 图片右边缘与信息区之间用一条直线分隔，明确这里是直角交界 -->
+                                <Rectangle Width="1" HorizontalAlignment="Right" VerticalAlignment="Stretch"
+                                           Fill="{ThemeResource CardStrokeColorDefaultBrush}"
+                                           IsHitTestVisible="False" />
+                            </Grid>
+                        </Border>
+                        <StackPanel Grid.Column="1" Padding="16" Spacing="8" VerticalAlignment="Center">
+                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                       TextWrapping="Wrap" MaxLines="3" />
+                            <TextBlock Text="{x:Bind Summary}" Style="{StaticResource BodyTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextWrapping="Wrap" MaxLines="3" />
+                            <TextBlock Text="{x:Bind Price}" Style="{StaticResource SubtitleTextBlockStyle}"
+                                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+                <!-- 房型级折叠由原生 Expander 自行绘制边框与展开底板，与上方卡片无缝衔接且内容随底板同步滑出 -->
+                <Expander Header="{x:Bind OfferHeader}" IsExpanded="False"
+                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" MinWidth="0"
+                          Loaded="RoomOfferExpander_Loaded"
+                          Expanding="RoomOfferExpander_Expanding"
+                          CornerRadius="0,0,8,8">
+                    <Expander.Resources>
+                        <Thickness x:Key="ExpanderContentPadding">12,2,12,6</Thickness>
+                    </Expander.Resources>
+                    <!--
+                        价格方案行在 Loaded 里一次性生成（见 OfferHost_Loaded）。
+                        不用 ItemsControl：容器要到展开动画过程中才创建，动画会以 0 高度/陈旧高度为目标，
+                        出现“先展开一个空白面板再补上内容”的闪烁。
+                    -->
+                    <StackPanel x:Name="OfferHost" Tag="{x:Bind Offers}"
+                                Loaded="OfferHost_Loaded" />
+                </Expander>
+            </StackPanel>
+        </DataTemplate>
+    </Page.Resources>
+    <Grid x:Name="PageRoot" Padding="36" RowSpacing="0" HorizontalAlignment="Stretch"
+          Background="Transparent" PointerPressed="PageRoot_PointerPressed">
+
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- 用于点击页面空白处时主动移走输入框焦点（不参与键盘 Tab 顺序、不显示焦点框） -->
+        <ContentControl x:Name="BlankFocusSink" Width="0" Height="0"
+                        IsTabStop="False" UseSystemFocusVisuals="False" IsHitTestVisible="False" />
+
+        <Grid ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="PageTitle" x:Uid="PriceMonitorTitle" Style="{StaticResource TitleTextBlockStyle}"
+                       VerticalAlignment="Center" />
+
+            <!-- 查找房型 / 价格监控 与标题同一行，间距 16px -->
+            <controls:SelectorBarSegmented x:Name="ViewSelector" Grid.Column="1" VerticalAlignment="Center"
+                                      Margin="0,4,0,0">
+                <SelectorBarItem Text="查找房型" IsSelected="True">
+                    <SelectorBarItem.Icon>
+                        <FontIcon Glyph="&#xE721;" />
+                    </SelectorBarItem.Icon>
+                </SelectorBarItem>
+                <SelectorBarItem Text="价格监控">
+                    <SelectorBarItem.Icon>
+                        <FontIcon Glyph="&#xE9D2;" />
+                    </SelectorBarItem.Icon>
+                </SelectorBarItem>
+            </controls:SelectorBarSegmented>
+
+            <StackPanel x:Name="ProfileSummary" Grid.Column="3" Orientation="Horizontal" Spacing="10"
+                        VerticalAlignment="Center">
+                <!-- 未登录时显示在用户信息左侧；登录后隐藏 -->
+                <Button x:Name="LoginButton" Click="LoginButton_Click" VerticalAlignment="Center"
+                        Visibility="Collapsed" />
+                <StackPanel VerticalAlignment="Center" Spacing="2">
+                    <TextBlock x:Name="AccountNameText" Style="{StaticResource BodyStrongTextBlockStyle}"
+                               HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="MembershipText" Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <PersonPicture x:Name="AccountAvatar" Width="40" Height="40" DisplayName="" />
+            </StackPanel>
+        </Grid>
+
+        <ContentControl x:Name="ViewContent" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Margin="0,16,0,0" />
+
+        <Grid x:Name="PanelTemplates" Visibility="Collapsed">
+            <Grid x:Name="FindRoomsPanel">
+                <!-- 房型列表铺满整个区域；顶部按查询区高度留白，向上滚动时查询卡片渐隐让位，房型卡片自然滚到最顶部置顶 -->
+                <Grid x:Name="RoomScrollHost">
+                    <!-- 滚动条外扩 36px 至窗口右缘，同时左侧与上下各留少量缓冲避免卡片阴影被裁剪 -->
+                    <ScrollViewer x:Name="RoomScrollViewer" Margin="-12,-8,-36,-8" Padding="12,8,36,8"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                        <!-- 单容器支持 1/2 列自适应瀑布流：单双列切换复用同一批卡片实例，配合 Composition Implicit Offset 连贯滑入新位置 -->
+                        <local:TwoColumnPanel x:Name="RoomCardsHost" ColumnSpacing="16" RowSpacing="16"
+                                              HorizontalAlignment="Stretch" />
+                    </ScrollViewer>
+
+                    <!-- 未查询时的占位：图标 + 提示文字 -->
+                    <StackPanel x:Name="RoomEmptyState" HorizontalAlignment="Center" VerticalAlignment="Top"
+                                Spacing="12" MaxWidth="440" IsHitTestVisible="False">
+                        <StackPanel.OpacityTransition>
+                            <ScalarTransition Duration="0:0:0.2" />
+                        </StackPanel.OpacityTransition>
+                        <StackPanel.Transitions>
+                            <TransitionCollection>
+                                <EntranceThemeTransition FromVerticalOffset="12" />
+                            </TransitionCollection>
+                        </StackPanel.Transitions>
+                        <FontIcon Glyph="&#xE721;" FontSize="48"
+                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                  HorizontalAlignment="Center" />
+                        <TextBlock x:Name="RoomEmptyText" Style="{StaticResource BodyTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   TextWrapping="Wrap" TextAlignment="Center" />
+                    </StackPanel>
+
+                    <!-- 获取数据中：进度环 -->
+                    <StackPanel x:Name="RoomLoadingState" HorizontalAlignment="Center" VerticalAlignment="Top"
+                                Spacing="16" Visibility="Collapsed" IsHitTestVisible="False">
+                        <StackPanel.OpacityTransition>
+                            <ScalarTransition Duration="0:0:0.2" />
+                        </StackPanel.OpacityTransition>
+                        <StackPanel.Transitions>
+                            <TransitionCollection>
+                                <EntranceThemeTransition FromVerticalOffset="12" />
+                            </TransitionCollection>
+                        </StackPanel.Transitions>
+                        <ProgressRing x:Name="RoomLoadingRing" Width="48" Height="48" IsActive="False"
+                                      HorizontalAlignment="Center" />
+                        <TextBlock x:Name="RoomLoadingText" Style="{StaticResource BodyTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   TextWrapping="Wrap" TextAlignment="Center" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- 顶部查询卡片与状态提示：房型卡片上滚靠近时由原生 Composition 表达式联动渐隐，往下滚回再浮现 -->
+                <StackPanel x:Name="QueryHeaderHost" VerticalAlignment="Top" Spacing="12" Canvas.ZIndex="2">
+                    <!-- 查询卡片：用 Border 实现，无标题栏，圆角 8px -->
+                    <Border x:Name="QueryCard" Padding="16" CornerRadius="8"
+                            controls:CardShadow.IsEnabled="True"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                            HorizontalAlignment="Stretch">
+                        <Grid x:Name="FormGrid" ColumnSpacing="24">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition x:Name="HotelGridColumn" Width="2*" MinWidth="0" />
+                                <ColumnDefinition x:Name="HotelExtraColumn" Width="1.2*" />
+                                <ColumnDefinition x:Name="CheckInColumn" Width="1.2*" />
+                                <ColumnDefinition x:Name="CheckOutColumn" Width="1.2*" />
+                                <ColumnDefinition x:Name="FetchColumn" Width="Auto" />
+                                <ColumnDefinition x:Name="MonitorColumn" Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <StackPanel x:Name="HotelIdPanel" Spacing="8">
+                                <TextBlock x:Name="HotelIdLabel" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="1.4*" />
+                                        <ColumnDefinition Width="1*" />
+                                    </Grid.ColumnDefinitions>
+                                    <!-- 左侧：酒店名称搜索，点击向下弹出带流畅状态/伸缩动画的搜索面板 -->
+                                    <Grid Grid.Column="0">
+                                        <AutoSuggestBox x:Name="HotelSearchBox"
+                                                        TextChanged="HotelSearchBox_TextChanged"
+                                                        QuerySubmitted="HotelSearchBox_QuerySubmitted"
+                                                        Loaded="HotelSearchBox_Loaded"
+                                                        SizeChanged="HotelSearchBox_SizeChanged"
+                                                        UpdateTextOnSelect="True">
+                                            <AutoSuggestBox.QueryIcon>
+                                                <FontIcon Glyph="&#xE721;" FontSize="12" />
+                                            </AutoSuggestBox.QueryIcon>
+                                        </AutoSuggestBox>
+
+                                        <Popup x:Name="HotelSearchPopup"
+                                               IsLightDismissEnabled="False"
+                                               ShouldConstrainToRootBounds="True">
+                                            <Border x:Name="HotelSearchDropdownCard"
+                                                    CornerRadius="8"
+                                                    BorderThickness="1"
+                                                    BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
+                                                    Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}"
+                                                    Height="54"
+                                                    Opacity="0"
+                                                    Translation="0,-10,32"
+                                                    PointerEntered="HotelSearchDropdownCard_PointerEntered"
+                                                    PointerExited="HotelSearchDropdownCard_PointerExited">
+                                                <Border.Shadow>
+                                                    <ThemeShadow />
+                                                </Border.Shadow>
+                                                <Border.OpacityTransition>
+                                                    <ScalarTransition Duration="0:0:0.18" />
+                                                </Border.OpacityTransition>
+                                                <Border.TranslationTransition>
+                                                    <Vector3Transition Duration="0:0:0.22" />
+                                                </Border.TranslationTransition>
+
+                                                <Grid CornerRadius="8">
+                                                    <!-- 状态视图：提示输入 ↔ 正在搜索 ↔ 无结果（上下错位淡入切换，与倒计时/立即刷新同款动效） -->
+                                                    <Grid x:Name="HotelSearchStatusView" Height="52" Padding="14,0" VerticalAlignment="Top">
+                                                        <Grid.OpacityTransition>
+                                                            <ScalarTransition Duration="0:0:0.16" />
+                                                        </Grid.OpacityTransition>
+                                                        <Grid.TranslationTransition>
+                                                            <Vector3Transition Duration="0:0:0.18" />
+                                                        </Grid.TranslationTransition>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+
+                                                        <Grid Width="18" Height="18" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                            <FontIcon x:Name="HotelSearchPromptIcon" Glyph="&#xE721;" FontSize="15"
+                                                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                                      HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                                <FontIcon.OpacityTransition>
+                                                                    <ScalarTransition Duration="0:0:0.16" />
+                                                                </FontIcon.OpacityTransition>
+                                                                <FontIcon.TranslationTransition>
+                                                                    <Vector3Transition Duration="0:0:0.18" />
+                                                                </FontIcon.TranslationTransition>
+                                                            </FontIcon>
+                                                            <Grid x:Name="HotelSearchLoadingIconHost" Width="16" Height="16"
+                                                                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                  Opacity="0" Translation="0,6,0" IsHitTestVisible="False">
+                                                                <Grid.OpacityTransition>
+                                                                    <ScalarTransition Duration="0:0:0.16" />
+                                                                </Grid.OpacityTransition>
+                                                                <Grid.TranslationTransition>
+                                                                    <Vector3Transition Duration="0:0:0.18" />
+                                                                </Grid.TranslationTransition>
+                                                                <ProgressRing x:Name="HotelSearchLoadingRing" Width="16" Height="16" IsActive="False"
+                                                                              HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                            </Grid>
+                                                            <FontIcon x:Name="HotelSearchEmptyIcon" Glyph="&#xE783;" FontSize="15"
+                                                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                      Opacity="0" Translation="0,6,0" IsHitTestVisible="False">
+                                                                <FontIcon.OpacityTransition>
+                                                                    <ScalarTransition Duration="0:0:0.16" />
+                                                                </FontIcon.OpacityTransition>
+                                                                <FontIcon.TranslationTransition>
+                                                                    <Vector3Transition Duration="0:0:0.18" />
+                                                                </FontIcon.TranslationTransition>
+                                                            </FontIcon>
+                                                        </Grid>
+
+                                                        <Grid Grid.Column="1" VerticalAlignment="Center">
+                                                            <TextBlock x:Name="HotelSearchPromptText" Style="{StaticResource BodyTextBlockStyle}"
+                                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                                                <TextBlock.OpacityTransition>
+                                                                    <ScalarTransition Duration="0:0:0.16" />
+                                                                </TextBlock.OpacityTransition>
+                                                                <TextBlock.TranslationTransition>
+                                                                    <Vector3Transition Duration="0:0:0.18" />
+                                                                </TextBlock.TranslationTransition>
+                                                            </TextBlock>
+                                                            <TextBlock x:Name="HotelSearchLoadingText" Style="{StaticResource BodyTextBlockStyle}"
+                                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                                       Opacity="0" Translation="0,6,0" IsHitTestVisible="False">
+                                                                <TextBlock.OpacityTransition>
+                                                                    <ScalarTransition Duration="0:0:0.16" />
+                                                                </TextBlock.OpacityTransition>
+                                                                <TextBlock.TranslationTransition>
+                                                                    <Vector3Transition Duration="0:0:0.18" />
+                                                                </TextBlock.TranslationTransition>
+                                                            </TextBlock>
+                                                            <TextBlock x:Name="HotelSearchEmptyText" Style="{StaticResource BodyTextBlockStyle}"
+                                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                                       Opacity="0" Translation="0,6,0" IsHitTestVisible="False">
+                                                                <TextBlock.OpacityTransition>
+                                                                    <ScalarTransition Duration="0:0:0.16" />
+                                                                </TextBlock.OpacityTransition>
+                                                                <TextBlock.TranslationTransition>
+                                                                    <Vector3Transition Duration="0:0:0.18" />
+                                                                </TextBlock.TranslationTransition>
+                                                            </TextBlock>
+                                                        </Grid>
+                                                    </Grid>
+
+                                                    <!-- 最近搜索列表：搜索框为空且存在历史记录时显示（最多 3 条） -->
+                                                    <Grid x:Name="HotelSearchRecentView"
+                                                          Opacity="0"
+                                                          Translation="0,8,0"
+                                                          IsHitTestVisible="False">
+                                                        <Grid.OpacityTransition>
+                                                            <ScalarTransition Duration="0:0:0.18" />
+                                                        </Grid.OpacityTransition>
+                                                        <Grid.TranslationTransition>
+                                                            <Vector3Transition Duration="0:0:0.20" />
+                                                        </Grid.TranslationTransition>
+                                                        <Grid.RowDefinitions>
+                                                            <RowDefinition Height="32" />
+                                                            <RowDefinition Height="*" />
+                                                        </Grid.RowDefinitions>
+
+                                                        <Grid Padding="14,8,10,0">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <FontIcon Glyph="&#xE81C;" FontSize="12"
+                                                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                                      VerticalAlignment="Center" Margin="0,1,8,0" />
+                                                            <TextBlock x:Name="HotelSearchRecentHeader" Grid.Column="1"
+                                                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                                       VerticalAlignment="Center"
+                                                                       TextLineBounds="Tight" />
+                                                            <Button x:Name="HotelSearchRecentClearButton" Grid.Column="2"
+                                                                    Padding="6,2"
+                                                                    Background="Transparent"
+                                                                    BorderThickness="0"
+                                                                    FontSize="12"
+                                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                                    VerticalAlignment="Center"
+                                                                    Click="HotelSearchRecentClearButton_Click" />
+                                                        </Grid>
+
+                                                        <ListView x:Name="HotelSearchRecentList" Grid.Row="1"
+                                                                  SelectionMode="Single"
+                                                                  IsItemClickEnabled="True"
+                                                                  ItemClick="HotelSearchResultsList_ItemClick"
+                                                                  Padding="4"
+                                                                  ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                                                            <ListView.ItemContainerStyle>
+                                                                <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                                                    <Setter Property="MinHeight" Value="42" />
+                                                                    <Setter Property="Height" Value="42" />
+                                                                    <Setter Property="Padding" Value="10,0,6,0" />
+                                                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                                                    <Setter Property="VerticalContentAlignment" Value="Center" />
+                                                                </Style>
+                                                            </ListView.ItemContainerStyle>
+                                                        </ListView>
+                                                    </Grid>
+
+                                                    <!-- 搜索结果列表：随结果数量自动伸缩面板高度并平滑淡入 -->
+                                                    <ListView x:Name="HotelSearchResultsList"
+                                                              SelectionMode="Single"
+                                                              IsItemClickEnabled="True"
+                                                              ItemClick="HotelSearchResultsList_ItemClick"
+                                                              Padding="4"
+                                                              Opacity="0"
+                                                              Translation="0,8,0"
+                                                              IsHitTestVisible="False"
+                                                              ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                                        <ListView.OpacityTransition>
+                                                            <ScalarTransition Duration="0:0:0.18" />
+                                                        </ListView.OpacityTransition>
+                                                        <ListView.TranslationTransition>
+                                                            <Vector3Transition Duration="0:0:0.20" />
+                                                        </ListView.TranslationTransition>
+                                                        <ListView.ItemContainerStyle>
+                                                            <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                                                <Setter Property="MinHeight" Value="42" />
+                                                                <Setter Property="Height" Value="42" />
+                                                                <Setter Property="Padding" Value="10,0" />
+                                                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                                                <Setter Property="VerticalContentAlignment" Value="Center" />
+                                                            </Style>
+                                                        </ListView.ItemContainerStyle>
+                                                    </ListView>
+                                                </Grid>
+                                            </Border>
+                                        </Popup>
+                                    </Grid>
+                                    <TextBox x:Name="HotelIdBox" Grid.Column="1" MaxLength="20" InputScope="Number"
+                                             BeforeTextChanging="HotelIdBox_BeforeTextChanging"
+                                             TextChanged="HotelIdBox_TextChanged" />
+                                </Grid>
+                            </StackPanel>
+
+                            <StackPanel x:Name="CheckInPanel" Grid.Column="2" Spacing="8">
+                                <TextBlock x:Name="CheckInLabel" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <CalendarDatePicker x:Name="CheckInPicker" HorizontalAlignment="Stretch" MinWidth="0"
+                                                    DateChanged="CheckInPicker_DateChanged" />
+                            </StackPanel>
+
+                            <StackPanel x:Name="CheckOutPanel" Grid.Column="3" Spacing="8">
+                                <TextBlock x:Name="CheckOutLabel" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <CalendarDatePicker x:Name="CheckOutPicker" HorizontalAlignment="Stretch" MinWidth="0"
+                                                    DateChanged="CheckOutPicker_DateChanged" />
+                            </StackPanel>
+
+                            <!-- 获取数据 + 开启监控 合并为一组：相邻按钮共享边框与圆角，视觉上是一整条分段按钮 -->
+                            <controls:ElementGroup x:Name="ActionGroup" Grid.Column="5" VerticalAlignment="Bottom"
+                                              HorizontalAlignment="Stretch">
+                                <Button x:Name="FetchButton" HorizontalAlignment="Stretch" Click="FetchButton_Click" />
+                                <ToggleButton x:Name="MonitorToggle" HorizontalAlignment="Stretch" Click="MonitorToggle_Click" />
+                            </controls:ElementGroup>
+
+                            <!-- 未登录时覆盖整个查询表单：拦截点击并弹出登录引导 -->
+                            <Grid x:Name="QueryCardOverlay" Grid.RowSpan="4" Grid.ColumnSpan="6"
+                                  Background="Transparent" Visibility="Collapsed"
+                                  Tapped="QueryCardOverlay_Tapped" />
+                        </Grid>
+                    </Border>
+
+                    <TextBlock x:Name="StatusText" IsHitTestVisible="False"
+                               Style="{StaticResource BodyTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Grid>
+
+            <Grid x:Name="MonitoringPanel" Visibility="Collapsed" ColumnSpacing="16" Background="Transparent">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition x:Name="MonitorSettingsColumn" Width="320" />
+                </Grid.ColumnDefinitions>
+
+                <!-- 左列：切换子页签时保持纯水平滑入，过渡期间裁剪右边界避免压过右侧设置卡片 -->
+                <Grid x:Name="MonitorLeftClipHost" Grid.Column="0" SizeChanged="MonitorLeftClipHost_SizeChanged">
+                    <Grid x:Name="MonitorLeftPanel" RowSpacing="16">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <controls:Card x:Name="WatchListCard" CornerRadius="8" Title="价格监控" Padding="8" HorizontalAlignment="Stretch" Grid.Row="0" MaxHeight="240">
+                    <!-- 右上角：移除当前选中的房型 -->
+                    <controls:Card.TitleContent>
+                        <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,10,0">
+                            <!-- 轻量幽灵按钮：监控中平时显示倒计时，悬停平滑上下错位淡入切换为“立即刷新” -->
+                            <Button x:Name="RefreshNowButton" VerticalAlignment="Stretch"
+                                    Background="Transparent" BorderThickness="0" Padding="8,5,8,6"
+                                    MinHeight="32" CornerRadius="4" HorizontalContentAlignment="Center"
+                                    Click="RefreshNowButton_Click"
+                                    PointerEntered="RefreshNowButton_PointerEntered"
+                                    PointerExited="RefreshNowButton_PointerExited">
+                                <Button.Resources>
+                                    <ResourceDictionary>
+                                        <ResourceDictionary.ThemeDictionaries>
+                                            <ResourceDictionary x:Key="Light">
+                                                <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#09000000" />
+                                                <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#06000000" />
+                                            </ResourceDictionary>
+                                            <ResourceDictionary x:Key="Dark">
+                                                <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#0FFFFFFF" />
+                                                <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#0AFFFFFF" />
+                                            </ResourceDictionary>
+                                            <ResourceDictionary x:Key="HighContrast">
+                                                <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
+                                                <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="{ThemeResource SystemColorHighlightColor}" />
+                                            </ResourceDictionary>
+                                        </ResourceDictionary.ThemeDictionaries>
+                                        <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="Transparent" />
+                                        <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent" />
+                                    </ResourceDictionary>
+                                </Button.Resources>
+                                <Grid>
+                                    <TextBlock x:Name="RefreshCountdownText" VerticalAlignment="Center"
+                                               HorizontalAlignment="Center"
+                                               Typography.NumeralAlignment="Tabular"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}">
+                                        <TextBlock.OpacityTransition>
+                                            <ScalarTransition Duration="0:0:0.16" />
+                                        </TextBlock.OpacityTransition>
+                                        <TextBlock.TranslationTransition>
+                                            <Vector3Transition Duration="0:0:0.18" />
+                                        </TextBlock.TranslationTransition>
+                                    </TextBlock>
+                                    <StackPanel x:Name="RefreshNowContent" Orientation="Horizontal" Spacing="5"
+                                                VerticalAlignment="Center" HorizontalAlignment="Center"
+                                                Opacity="0" Translation="0,6,0" IsHitTestVisible="False">
+                                        <StackPanel.OpacityTransition>
+                                            <ScalarTransition Duration="0:0:0.16" />
+                                        </StackPanel.OpacityTransition>
+                                        <StackPanel.TranslationTransition>
+                                            <Vector3Transition Duration="0:0:0.18" />
+                                        </StackPanel.TranslationTransition>
+                                        <FontIcon x:Name="RefreshNowIcon" Glyph="&#xE72C;" FontSize="11"
+                                                  Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                                  VerticalAlignment="Center" />
+                                        <TextBlock x:Name="RefreshNowLabel" VerticalAlignment="Center"
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                    </StackPanel>
+                                </Grid>
+                            </Button>
+                            <Button x:Name="ClearWatchedRoomDataButton" Click="ClearWatchedRoomData_Click" />
+                            <Button x:Name="RemoveWatchedRoomButton" Click="RemoveWatchedRoom_Click" />
+                        </StackPanel>
+                    </controls:Card.TitleContent>
+                    <Grid>
+                        <ListView x:Name="WatchedRoomsList" SelectionChanged="WatchedRoomsList_SelectionChanged"
+                                  SelectionMode="Single" IsItemClickEnabled="False">
+                            <ListView.ItemContainerTransitions>
+                                <TransitionCollection>
+                                    <AddDeleteThemeTransition />
+                                    <ReorderThemeTransition />
+                                    <RepositionThemeTransition />
+                                </TransitionCollection>
+                            </ListView.ItemContainerTransitions>
+                        </ListView>
+                        <TextBlock x:Name="WatchListEmptyText" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Style="{StaticResource BodyTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   TextWrapping="Wrap" TextAlignment="Center" Margin="16" IsHitTestVisible="False" />
+                    </Grid>
+                </controls:Card>
+
+                <Border x:Name="MonitorPreview" Grid.Row="1"
+                        controls:CardShadow.IsEnabled="True"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8"
+                        MinHeight="320">
+                    <Grid>
+                        <local:PriceHistoryChart x:Name="RoomPriceChart" Visibility="Collapsed" />
+                        <StackPanel x:Name="MonitorEmptyState" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                    Spacing="12">
+                            <StackPanel.Transitions>
+                                <TransitionCollection>
+                                    <EntranceThemeTransition FromVerticalOffset="12" />
+                                </TransitionCollection>
+                            </StackPanel.Transitions>
+                            <FontIcon Glyph="&#xE91B;" FontSize="48"
+                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+                            <TextBlock x:Name="MonitorEmptyText" Style="{StaticResource BodyTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                       TextAlignment="Center" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+                    </Grid>
+                </Grid>
+
+                <!-- 监控设置：滚动条外扩至窗口右缘，左侧与上下留出阴影缓冲避免设置卡片阴影被裁剪 -->
+                <ScrollViewer x:Name="MonitorSettingsScroll" Grid.Column="1"
+                              Margin="-12,-8,-36,-8" Padding="12,8,36,8"
+                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="MonitorSettingsPanel" Spacing="4"
+                            VerticalAlignment="Stretch" Background="Transparent"
+                            Loaded="MonitorSettingsPanel_Loaded"
+                            PointerPressed="MonitorSettingsPanel_PointerPressed">
+                    <controls:SettingsCard x:Name="ExpectedPriceCard" Header="预期价格">
+                        <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8C7;" /></controls:SettingsCard.HeaderIcon>
+                        <NumberBox x:Name="ExpectedPriceBox" Width="120" Minimum="0" SmallChange="10"
+                                   ValidationMode="InvalidInputOverwritten"
+                                   SpinButtonPlacementMode="Compact" ValueChanged="ExpectedPriceBox_ValueChanged" />
+                    </controls:SettingsCard>
+                    <controls:SettingsCard x:Name="PushSettingsCard" Header="推送设置" IsClickEnabled="True"
+                                      Click="PushSettingsCard_Click">
+                        <controls:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE724;" />
+                        </controls:SettingsCard.HeaderIcon>
+                    </controls:SettingsCard>
+
+                    <controls:SettingsCard x:Name="IntervalCard" Header="检测间隔">
+                        <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xEB44;" /></controls:SettingsCard.HeaderIcon>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <!-- 单位为分钟，支持两位小数（例如 10 / 0.5 / 2.25）。 -->
+                            <TextBox x:Name="IntervalBox" Width="80" Text="10" InputScope="Number"
+                                     BeforeTextChanging="IntervalBox_BeforeTextChanging"
+                                     GotFocus="IntervalBox_GotFocus"
+                                     TextChanged="IntervalBox_TextChanged" LostFocus="IntervalBox_LostFocus" />
+                            <TextBlock x:Name="IntervalUnitText" VerticalAlignment="Center"
+                                       Style="{StaticResource BodyTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="分钟" />
+                        </StackPanel>
+                    </controls:SettingsCard>
+                    <controls:SettingsCard x:Name="JitterCard" Header="随机检测间隔">
+                        <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE916;" /></controls:SettingsCard.HeaderIcon>
+                        <ToggleSwitch x:Name="JitterToggle" IsOn="True" Toggled="JitterToggle_Toggled" />
+                    </controls:SettingsCard>
+                    <controls:SettingsCard x:Name="MonitorSwitchCard" Header="监控">
+                        <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE768;" /></controls:SettingsCard.HeaderIcon>
+                        <ToggleButton x:Name="MonitorCardToggle" Click="MonitorCardToggle_Click" />
+                    </controls:SettingsCard>
+                </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Grid>
+
+        <TeachingTip x:Name="IntervalRiskTip" Target="{x:Bind IntervalBox}"
+                     IsOpen="False" PreferredPlacement="Bottom"
+                     IsLightDismissEnabled="False" />
+
+        <TeachingTip x:Name="LoginPromptTip" Target="{x:Bind QueryCard}"
+                     IsOpen="False" PreferredPlacement="Bottom"
+                     IsLightDismissEnabled="True"
+                     ActionButtonClick="LoginPromptTip_ActionButtonClick" />
+    </Grid>
+</Page>
+
+
+
+
+
+
+
+
+
+
+
+
+

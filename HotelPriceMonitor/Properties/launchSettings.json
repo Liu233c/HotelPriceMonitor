@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "HotelPriceMonitor (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "HotelPriceMonitor (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}

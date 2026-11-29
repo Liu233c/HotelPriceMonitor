@@ -1,0 +1,1160 @@
+<?xml version="1.0" encoding="utf-8"?><root>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="MainTitleBar.Title" xml:space="preserve">
+    <value>Hotel Price Monitor</value>
+  </data>
+  <data name="SettingsTitle.Text" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="AppearanceHeading.Text" xml:space="preserve">
+    <value>Color theme</value>
+  </data>
+  <data name="ThemeSetting.Header" xml:space="preserve">
+    <value>App theme</value>
+  </data>
+  <data name="ThemeSetting.Description" xml:space="preserve">
+    <value>Select which app theme to display</value>
+  </data>
+  <data name="ThemeSystem.Content" xml:space="preserve">
+    <value>Use system setting</value>
+  </data>
+  <data name="ThemeLight.Content" xml:space="preserve">
+    <value>Light</value>
+  </data>
+  <data name="ThemeDark.Content" xml:space="preserve">
+    <value>Dark</value>
+  </data>
+  <data name="LanguageSetting.Header" xml:space="preserve">
+    <value>App language</value>
+  </data>
+  <data name="LanguageSetting.Description" xml:space="preserve">
+    <value>Select the display language</value>
+  </data>
+  <data name="LanguageEnglish.Content" xml:space="preserve">
+    <value>English</value>
+  </data>
+  <data name="LanguageChinese.Content" xml:space="preserve">
+    <value>简体中文</value>
+  </data>
+  <data name="MainWindow.Title" xml:space="preserve">
+    <value>Hotel Price Monitor</value>
+  </data>
+  <data name="SettingsItem.Content" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="PushTitle.Text" xml:space="preserve">
+    <value>Notifications</value>
+  </data>
+  <data name="PushMenu.Content" xml:space="preserve">
+    <value>Notifications</value>
+  </data>
+  <data name="HistoryMenu.Content" xml:space="preserve">
+    <value>Price drops</value>
+  </data>
+  <data name="MonitorMenu.Content" xml:space="preserve">
+    <value>Price monitoring</value>
+  </data>
+  <data name="PriceMonitorTitle.Text" xml:space="preserve">
+    <value>Price monitoring</value>
+  </data>
+  <data name="HistoryTitle.Text" xml:space="preserve">
+    <value>Price drops</value>
+  </data>
+  <data name="ClearHistoryCard.Description" xml:space="preserve">
+    <value>Clear all saved history</value>
+  </data>
+  <data name="HistoryToggle.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="HistoryToggle.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="IntervalCard.Description" xml:space="preserve">
+    <value>Set the check interval in minutes; up to two decimal places</value>
+  </data>
+  <data name="HistoryHeading.Text" xml:space="preserve">
+    <value>History</value>
+  </data>
+  <data name="ExportHistoryButton.Content" xml:space="preserve">
+    <value>Export</value>
+  </data>
+  <data name="HistoryToggleCard.Header" xml:space="preserve">
+    <value>Enable history</value>
+  </data>
+  <data name="IntervalCard.Header" xml:space="preserve">
+    <value>Check interval</value>
+  </data>
+  <data name="HistoryToggleCard.Description" xml:space="preserve">
+    <value>Choose whether to save monitoring history</value>
+  </data>
+  <data name="ClearHistoryCard.Header" xml:space="preserve">
+    <value>Clear history</value>
+  </data>
+  <data name="ClearHistoryButton.Content" xml:space="preserve">
+    <value>Clear</value>
+  </data>
+  <data name="ExportHistoryCard.Header" xml:space="preserve">
+    <value>Export history</value>
+  </data>
+  <data name="ExportHistoryCard.Description" xml:space="preserve">
+    <value>Export history as an Excel workbook</value>
+  </data>
+  <data name="AccountMenu.Content" xml:space="preserve">
+    <value>Account management</value>
+  </data>
+  <data name="AccountManagementTitle.Text" xml:space="preserve">
+    <value>Account management</value>
+  </data>
+  <data name="HistoryOldPrice.Header" xml:space="preserve">
+    <value>Old price</value>
+  </data>
+  <data name="HistoryNewPrice.Header" xml:space="preserve">
+    <value>New price</value>
+  </data>
+  <data name="HistoryDrop.Header" xml:space="preserve">
+    <value>Drop</value>
+  </data>
+  <data name="History.EmptyDrops" xml:space="preserve">
+    <value>No price drops yet</value>
+  </data>
+  <data name="History.ClearButton" xml:space="preserve">
+    <value>Clear records</value>
+  </data>
+  <data name="History.ClearTitle" xml:space="preserve">
+    <value>Clear price-drop history</value>
+  </data>
+  <data name="History.ClearConfirm" xml:space="preserve">
+    <value>Clear all price-drop records? This cannot be undone.</value>
+  </data>
+  <data name="PushToken.Header" xml:space="preserve">
+    <value>Application token</value>
+  </data>
+  <data name="PushGotifyHeading.Text" xml:space="preserve">
+    <value>Gotify</value>
+  </data>
+  <data name="PushServerUrl.Description" xml:space="preserve">
+    <value>Enter the server base URL, optionally including a reverse-proxy path. Do not append /message.</value>
+  </data>
+  <data name="PushPriority.Description" xml:space="preserve">
+    <value>Priority ranges from 0 to 10; higher values are more important</value>
+  </data>
+  <data name="PushTest" xml:space="preserve">
+    <value>Test Gotify push</value>
+  </data>
+  <data name="PushServerUrl.Header" xml:space="preserve">
+    <value>Server URL</value>
+  </data>
+  <data name="PushPriority.Header" xml:space="preserve">
+    <value>Priority</value>
+  </data>
+  <data name="PushToken.Description" xml:space="preserve">
+    <value>Enter the Gotify application token. It is stored in this device's app settings.</value>
+  </data>
+  <data name="Push.GotifyConfigurationInvalid" xml:space="preserve">
+    <value>Enter a valid HTTP/HTTPS server URL and application token</value>
+  </data>
+  <data name="Push.GotifyTestTitle" xml:space="preserve">
+    <value>Hotel Price Monitor Test</value>
+  </data>
+  <data name="Push.GotifyTestMessage" xml:space="preserve">
+    <value>This is a Gotify test message. If you received it, push is configured correctly.</value>
+  </data>
+  <data name="Push.GotifyTestSuccess" xml:space="preserve">
+    <value>Test message sent</value>
+  </data>
+  <data name="Push.GotifyNetworkError" xml:space="preserve">
+    <value>Send failed. Check the server URL, network connection, and token.</value>
+  </data>
+  <data name="Push.GotifyTlsError" xml:space="preserve">
+    <value>TLS connection failed. Check the server certificate and HTTPS configuration.</value>
+  </data>
+  <data name="Push.GotifyHttpError" xml:space="preserve">
+    <value>Gotify returned HTTP error {0}. Check the token and server settings.</value>
+  </data>
+  <data name="JitterCard.Description" xml:space="preserve">
+    <value>Add a small random variation around the configured interval (±10%)</value>
+  </data>
+  <data name="JitterCard.Header" xml:space="preserve">
+    <value>Randomize check interval</value>
+  </data>
+  <data name="Account.ProfileHeader" xml:space="preserve">
+    <value>Ctrip account</value>
+  </data>
+  <data name="Account.ProfileLoading" xml:space="preserve">
+    <value>Loading account information…</value>
+  </data>
+  <data name="Account.ProfileUnavailable" xml:space="preserve">
+    <value>Could not read account information. Sign in again from Account management.</value>
+  </data>
+  <data name="Account.RestoredCookies" xml:space="preserve">
+    <value>Safely restored {0} Ctrip login cookies</value>
+  </data>
+  <data name="Account.SavedCookies" xml:space="preserve">
+    <value>Automatically synced and saved {0} Ctrip cookies</value>
+  </data>
+  <data name="Account.CookieSaveFailed" xml:space="preserve">
+    <value>Cookies are available this run, but local encryption failed</value>
+  </data>
+  <data name="Account.NotSignedIn" xml:space="preserve">
+    <value>Not signed in to Ctrip</value>
+  </data>
+  <data name="Account.MembershipUnknown" xml:space="preserve">
+    <value>Membership level appears after sign-in</value>
+  </data>
+  <data name="Account.Membership" xml:space="preserve">
+    <value>{0}</value>
+  </data>
+  <data name="Account.SignOut" xml:space="preserve">
+    <value>Sign out</value>
+  </data>
+  <data name="Account.SignOutTitle" xml:space="preserve">
+    <value>Sign out of Ctrip</value>
+  </data>
+  <data name="Account.SignOutConfirm" xml:space="preserve">
+    <value>Sign out and clear the Ctrip cookies stored on this device?</value>
+  </data>
+  <data name="Account.WebViewError" xml:space="preserve">
+    <value>Could not start WebView2:</value>
+  </data>
+  <data name="Common.Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Price.FindRooms" xml:space="preserve">
+    <value>Find room types</value>
+  </data>
+  <data name="Price.Monitoring" xml:space="preserve">
+    <value>Price monitoring</value>
+  </data>
+  <data name="Price.WatchedRooms" xml:space="preserve">
+    <value>Monitored room types</value>
+  </data>
+  <data name="Price.WatchListEmpty" xml:space="preserve">
+    <value>No room types added yet</value>
+  </data>
+  <data name="Price.SelectWatchedRoom" xml:space="preserve">
+    <value>Select a room type to view its chart</value>
+  </data>
+  <data name="Price.AddToMonitor" xml:space="preserve">
+    <value>Add</value>
+  </data>
+  <data name="Price.AddedToMonitor" xml:space="preserve">
+    <value>Added</value>
+  </data>
+  <data name="Price.HotelId" xml:space="preserve">
+    <value>Search hotel</value>
+  </data>
+  <data name="Price.HotelIdPlaceholder" xml:space="preserve">
+    <value>Enter a Ctrip hotel ID</value>
+  </data>
+  <data name="Price.CheckIn" xml:space="preserve">
+    <value>Check-in</value>
+  </data>
+  <data name="Price.CheckOut" xml:space="preserve">
+    <value>Check-out</value>
+  </data>
+  <data name="Price.Fetch" xml:space="preserve">
+    <value>Get data</value>
+  </data>
+  <data name="Price.EmptyState" xml:space="preserve">
+    <value>Enter a hotel ID and dates to find room types and prices. If dates are blank, the search defaults to one night starting today.</value>
+  </data>
+  <data name="Price.InvalidHotelId" xml:space="preserve">
+    <value>Enter a valid numeric hotel ID.</value>
+  </data>
+  <data name="Price.CheckInInPast" xml:space="preserve">
+    <value>Check-in cannot be earlier than today.</value>
+  </data>
+  <data name="Price.InvalidDateRange" xml:space="preserve">
+    <value>Check-out must be later than check-in.</value>
+  </data>
+  <data name="Price.Loading" xml:space="preserve">
+    <value>Loading room types and prices from Ctrip…</value>
+  </data>
+  <data name="Price.RequestFailed" xml:space="preserve">
+    <value>Could not retrieve room prices:</value>
+  </data>
+  <data name="Price.ResultsCount" xml:space="preserve">
+    <value>Found {0} room types</value>
+  </data>
+  <data name="Price.UnknownRoom" xml:space="preserve">
+    <value>Unidentified room type</value>
+  </data>
+  <data name="Price.RoomPrice" xml:space="preserve">
+    <value>Price</value>
+  </data>
+  <data name="Price.OfferOptions" xml:space="preserve">
+    <value>Price and benefit options ({0})</value>
+  </data>
+  <data name="Price.PriceUnavailable" xml:space="preserve">
+    <value>Price unavailable</value>
+  </data>
+  <data name="Price.NoResults" xml:space="preserve">
+    <value>No room data was detected. Check the hotel ID or try again later.</value>
+  </data>
+  <data name="PushLocalHeading.Text" xml:space="preserve">
+    <value>Local notifications</value>
+  </data>
+  <data name="PushSystemNotification.Header" xml:space="preserve">
+    <value>System notifications</value>
+  </data>
+  <data name="PushSystemNotification.Description" xml:space="preserve">
+    <value>Send a Windows notification when the price drops below the set value</value>
+  </data>
+  <data name="PushSound.Header" xml:space="preserve">
+    <value>Alert sound</value>
+  </data>
+  <data name="PushSound.Description" xml:space="preserve">
+    <value>Play the selected sound when the price drops below the set value</value>
+  </data>
+  <data name="PushNoSound" xml:space="preserve">
+    <value>No audio file selected</value>
+  </data>
+  <data name="PushSelectFile" xml:space="preserve">
+    <value>Choose file</value>
+  </data>
+  <data name="PushResetSound" xml:space="preserve">
+    <value>Reset</value>
+  </data>
+  <data name="PushEnabled" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="PushDisabled" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="PushTestWindows" xml:space="preserve">
+    <value>Test Windows notification</value>
+  </data>
+  <data name="Push.WindowsTestTitle" xml:space="preserve">
+    <value>Hotel Price Monitor</value>
+  </data>
+  <data name="Push.WindowsTestMessage" xml:space="preserve">
+    <value>This is a Windows local notification test.</value>
+  </data>
+  <data name="Push.WindowsTestSuccess" xml:space="preserve">
+    <value>Local notification sent. If it does not appear, check system notification and Focus settings.</value>
+  </data>
+  <data name="Account.WebViewBusy" xml:space="preserve">
+    <value>WebView2 data folder is in use by another process. Close other instances or leftover msedgewebview2.exe, then try again.</value>
+  </data>
+  <data name="Push.WindowsUnavailable" xml:space="preserve">
+    <value>Notifications are unavailable on this system: {0}</value>
+  </data>
+  <data name="Push.WindowsTestFailedDetail" xml:space="preserve">
+    <value>Failed to send the local notification: {0}</value>
+  </data>
+  <data name="Push.NotificationOpen" xml:space="preserve">
+    <value>Open app</value>
+  </data>
+  <data name="Account.MissingGuid" xml:space="preserve">
+    <value>The saved cookies do not contain a Ctrip GUID. Sign in again on the Account page.</value>
+  </data>
+  <data name="SecurityHeading.Text" xml:space="preserve">
+    <value>Security</value>
+  </data>
+  <data name="CookieEncryptionCard.Header" xml:space="preserve">
+    <value>Encrypt saved sign-in cookies</value>
+  </data>
+  <data name="CookieEncryptionCard.Description" xml:space="preserve">
+    <value>When on, cookies are encrypted with Windows DPAPI; when off, stored as plaintext</value>
+  </data>
+  <data name="CookieEncryption.OnContent" xml:space="preserve">
+    <value>Encrypted</value>
+  </data>
+  <data name="CookieEncryption.OffContent" xml:space="preserve">
+    <value>Plaintext</value>
+  </data>
+  <data name="Price.HotelSearchPlaceholder" xml:space="preserve">
+    <value>Search a hotel name; the name and ID are filled on select</value>
+  </data>
+  <data name="Price.MonitorOn" xml:space="preserve">
+    <value>Start monitoring</value>
+  </data>
+  <data name="Price.MonitorOff" xml:space="preserve">
+    <value>Stop monitoring</value>
+  </data>
+  <data name="Price.RemoveWatchedRoom" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="Price.ChartEmpty" xml:space="preserve">
+    <value>No history yet. Turn on monitoring to record prices.</value>
+  </data>
+  <data name="Price.NextRefresh" xml:space="preserve">
+    <value>Next refresh {0}</value>
+  </data>
+  <data name="Price.ClearWatchedRoomData" xml:space="preserve">
+    <value>Clear data</value>
+  </data>
+  <data name="Price.MonitorSwitchHeader" xml:space="preserve">
+    <value>Monitoring</value>
+  </data>
+  <data name="Price.MonitorSwitchDescription" xml:space="preserve">
+    <value>Automatically query prices of added rooms at the configured interval</value>
+  </data>
+  <data name="Price.ExpectedPriceHeader" xml:space="preserve">
+    <value>Expected price</value>
+  </data>
+  <data name="Price.ExpectedPriceDescription" xml:space="preserve">
+    <value>Send an alert when the price drops below this value</value>
+  </data>
+  <data name="Price.PushSettingsHeader" xml:space="preserve">
+    <value>Push settings</value>
+  </data>
+  <data name="Price.PushSettingsDescription" xml:space="preserve">
+    <value>Configure Gotify, system notifications and sounds</value>
+  </data>
+  <data name="ClearHistoryConfirm" xml:space="preserve">
+    <value>Clear all saved price history? This cannot be undone.</value>
+  </data>
+  <data name="ChartAnimationCard.Description" xml:space="preserve">
+    <value>Transition animation for the price chart when it refreshes</value>
+  </data>
+  <data name="ChartAnimation.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="ChartAnimation.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="ChartAnimationCard.Header" xml:space="preserve">
+    <value>Chart animation</value>
+  </data>
+  <data name="Account.NameNotSet" xml:space="preserve">
+    <value>No username set</value>
+  </data>
+  <data name="IntervalCard.Unit" xml:space="preserve">
+    <value>min</value>
+  </data>
+  <data name="PushGotifyNotification.Header" xml:space="preserve">
+    <value>Gotify notifications</value>
+  </data>
+  <data name="PushGotifyNotification.Description" xml:space="preserve">
+    <value>Push to Gotify when the price drops below the expected price (off by default)</value>
+  </data>
+  <data name="Push.AlertTitle" xml:space="preserve">
+    <value>Price alert</value>
+  </data>
+  <data name="Push.AlertMessage" xml:space="preserve">
+    <value>Hotel: {0}
+Room: {1}
+Stay: {2} - {3}
+Price: {4} (expected {5})</value>
+  </data>
+  <data name="Push.AlertHotelFallback" xml:space="preserve">
+    <value>{0}</value>
+  </data>
+  <data name="Price.RoomLoading" xml:space="preserve">
+    <value>Fetching room data…</value>
+  </data>
+  <data name="Tray.Tooltip" xml:space="preserve">
+    <value>Hotel Price Monitor</value>
+  </data>
+  <data name="Tray.OpenWindow" xml:space="preserve">
+    <value>Open window</value>
+  </data>
+  <data name="Tray.StartMonitoring" xml:space="preserve">
+    <value>Start monitoring</value>
+  </data>
+  <data name="Tray.StopMonitoring" xml:space="preserve">
+    <value>Stop monitoring</value>
+  </data>
+  <data name="Tray.Exit" xml:space="preserve">
+    <value>Exit</value>
+  </data>
+  <data name="Monitor.StartedTitle" xml:space="preserve">
+    <value>Monitoring started</value>
+  </data>
+  <data name="Monitor.StartedMessage" xml:space="preserve">
+    <value>Price checks now run every {0} minutes</value>
+  </data>
+  <data name="Monitor.StoppedTitle" xml:space="preserve">
+    <value>Monitoring stopped</value>
+  </data>
+  <data name="Monitor.StoppedMessage" xml:space="preserve">
+    <value>Automatic price checks stopped</value>
+  </data>
+  <data name="Monitor.NeedRoomsTitle" xml:space="preserve">
+    <value>Cannot start monitoring</value>
+  </data>
+  <data name="Monitor.NeedRoomsMessage" xml:space="preserve">
+    <value>Add a room in Find rooms first</value>
+  </data>
+  <data name="Tray.Notifications" xml:space="preserve">
+    <value>Notifications</value>
+  </data>
+  <data name="Tray.WindowsNotifications" xml:space="preserve">
+    <value>Windows notifications</value>
+  </data>
+  <data name="Tray.GotifyNotifications" xml:space="preserve">
+    <value>Gotify notifications</value>
+  </data>
+  <data name="Price.PolicyDetails" xml:space="preserve">
+    <value>Policies &amp; benefits</value>
+  </data>
+  <data name="Account.LoadingWebView" xml:space="preserve">
+    <value>Loading account page…</value>
+  </data>
+  <data name="Account.LoggedInHint" xml:space="preserve">
+    <value>Signed in with saved cookies. Click below to add more Ctrip accounts</value>
+  </data>
+  <data name="Account.GoToLogin" xml:space="preserve">
+    <value>Sign in</value>
+  </data>
+  <data name="Onboarding.Next" xml:space="preserve">
+    <value>Next</value>
+  </data>
+  <data name="Onboarding.Skip" xml:space="preserve">
+    <value>Skip</value>
+  </data>
+  <data name="Onboarding.Account.Title" xml:space="preserve">
+    <value>Account management</value>
+  </data>
+  <data name="Onboarding.Account.Body" xml:space="preserve">
+    <value>Sign in to your Ctrip account under "Account management". When signed out, a "Sign in" button also appears at the top right.</value>
+  </data>
+  <data name="Onboarding.Search.Title" xml:space="preserve">
+    <value>Search hotels</value>
+  </data>
+  <data name="Onboarding.Search.Body" xml:space="preserve">
+    <value>Type a hotel name or ID; choosing a suggestion fills in both the name and ID.</value>
+  </data>
+  <data name="Onboarding.CheckIn.Title" xml:space="preserve">
+    <value>Check-in date</value>
+  </data>
+  <data name="Onboarding.CheckIn.Body" xml:space="preserve">
+    <value>Pick the check-in date here. Leave check-out blank to stay one night.</value>
+  </data>
+  <data name="Onboarding.Fetch.Title" xml:space="preserve">
+    <value>Get data</value>
+  </data>
+  <data name="Onboarding.Fetch.Body" xml:space="preserve">
+    <value>Select "Get data" to query room types and prices for this hotel.</value>
+  </data>
+  <data name="Onboarding.MonitorTab.Title" xml:space="preserve">
+    <value>Price monitoring</value>
+  </data>
+  <data name="Onboarding.MonitorTab.Body" xml:space="preserve">
+    <value>After querying, switch to "Price monitoring" to see the price chart of added rooms.</value>
+  </data>
+  <data name="Onboarding.ExpectedPrice.Title" xml:space="preserve">
+    <value>Expected price</value>
+  </data>
+  <data name="Onboarding.ExpectedPrice.Body" xml:space="preserve">
+    <value>Set the expected price; alerts are pushed when the price drops below it.</value>
+  </data>
+  <data name="Onboarding.MonitorToggle.Title" xml:space="preserve">
+    <value>Start monitoring</value>
+  </data>
+  <data name="Onboarding.MonitorToggle.Body" xml:space="preserve">
+    <value>Finally, select "Start monitoring"; prices will be checked automatically at the configured interval.</value>
+  </data>
+  <data name="ErrorReport.Title" xml:space="preserve">
+    <value>Unexpected error</value>
+  </data>
+  <data name="ErrorReport.Message" xml:space="preserve">
+    <value>The app hit an unexpected error but kept running. Please report it on GitHub with the full log below; common secrets are redacted before the log is saved or copied.</value>
+  </data>
+  <data name="ErrorReport.PreviousCrashMessage" xml:space="preserve">
+    <value>The app exited after an unhandled error last time. Please report it on GitHub with the full log below; common secrets are redacted before the log is saved or copied.</value>
+  </data>
+  <data name="ErrorReport.Send" xml:space="preserve">
+    <value>Report on GitHub</value>
+  </data>
+  <data name="ErrorReport.Copy" xml:space="preserve">
+    <value>Copy log</value>
+  </data>
+  <data name="ErrorReport.Copied" xml:space="preserve">
+    <value>Log copied to clipboard</value>
+  </data>
+  <data name="ErrorReport.CopyFailed" xml:space="preserve">
+    <value>Copy failed; select the text above manually</value>
+  </data>
+  <data name="ErrorReport.Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="ErrorReport.OpenLogFolder" xml:space="preserve">
+    <value>Open log folder</value>
+  </data>
+  <data name="AboutHeading.Text" xml:space="preserve">
+    <value>About</value>
+  </data>
+  <data name="PrivacyCard.Header" xml:space="preserve">
+    <value>Privacy policy</value>
+  </data>
+  <data name="PrivacyCard.Description" xml:space="preserve">
+    <value>See how sign-in information and local data are handled</value>
+  </data>
+  <data name="PrivacyButton.Content" xml:space="preserve">
+    <value>View</value>
+  </data>
+  <data name="RepositoryCard.Header" xml:space="preserve">
+    <value>Project repository</value>
+  </data>
+  <data name="RepositoryCard.Description" xml:space="preserve">
+    <value>https://github.com/Liu233c/HotelPriceMonitor</value>
+  </data>
+  <data name="RepositoryButton.Content" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="Privacy.Title" xml:space="preserve">
+    <value>Privacy policy</value>
+  </data>
+  <data name="Privacy.Body" xml:space="preserve">
+    <value>Before first use, please read and agree to the privacy policy. The app stores hotel platform sign-in cookies, monitoring settings and price records only on this device and does not upload them to a developer server.</value>
+  </data>
+  <data name="Privacy.Accept" xml:space="preserve">
+    <value>Agree and continue</value>
+  </data>
+  <data name="Privacy.Decline" xml:space="preserve">
+    <value>Decline and exit</value>
+  </data>
+  <data name="Privacy.Link" xml:space="preserve">
+    <value>Privacy policy</value>
+  </data>
+  <data name="TestErrorCard.Header" xml:space="preserve">
+    <value>Test error alert</value>
+  </data>
+  <data name="TestErrorCard.Description" xml:space="preserve">
+    <value>Deliberately throw an unhandled error to check the full log and GitHub report dialog</value>
+  </data>
+  <data name="TestErrorButton.Content" xml:space="preserve">
+    <value>Test alert</value>
+  </data>
+  <data name="IntervalRiskTip.Title" xml:space="preserve">
+    <value>Check interval</value>
+  </data>
+  <data name="IntervalRiskTip.Subtitle" xml:space="preserve">
+    <value>A very short interval may trigger Ctrip risk controls. Keep at least 1 minute.</value>
+  </data>
+  <data name="IntervalRiskTip.Close" xml:space="preserve">
+    <value>Got it</value>
+  </data>
+  <data name="LoginPromptTip.Title" xml:space="preserve">
+    <value>Sign in required</value>
+  </data>
+  <data name="LoginPromptTip.Subtitle" xml:space="preserve">
+    <value>Sign in to Ctrip before searching hotels, fetching rooms, or starting monitoring.</value>
+  </data>
+  <data name="LoginPromptTip.Action" xml:space="preserve">
+    <value>Sign in</value>
+  </data>
+  <data name="LoginPromptTip.Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="HistoryItem.Header" xml:space="preserve">
+    <value>Item</value>
+  </data>
+  <data name="HistoryStatus.Header" xml:space="preserve">
+    <value>Status</value>
+  </data>
+  <data name="History.StatusNotPushed" xml:space="preserve">
+    <value>Not pushed</value>
+  </data>
+  <data name="History.StatusPushed" xml:space="preserve">
+    <value>Pushed</value>
+  </data>
+  <data name="AppDisplayName" xml:space="preserve">
+    <value>Hotel Price Monitor</value>
+  </data>
+  <data name="AppDescription" xml:space="preserve">
+    <value>Find hotel room rates, keep a price history, record drops, and get notified when the price reaches your target.</value>
+  </data>
+  <data name="MainTitleBar.Subtitle" xml:space="preserve">
+    <value>Price Alerts</value>
+  </data>
+  <data name="Onboarding.Finish" xml:space="preserve">
+    <value>Finish</value>
+  </data>
+  <data name="WidgetProviderDisplayName" xml:space="preserve">
+    <value>Hotel Price Monitor</value>
+  </data>
+  <data name="CloseToTrayCard.Header" xml:space="preserve">
+    <value>Minimize to tray when closing</value>
+  </data>
+  <data name="CloseToTrayCard.Description" xml:space="preserve">
+    <value>Keep monitoring in the background after closing the window; reopen from the tray</value>
+  </data>
+  <data name="CloseToTray.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="CloseToTray.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="CloseDialog.Minimize" xml:space="preserve">
+    <value>Minimize to tray</value>
+  </data>
+  <data name="CloseDialog.Title" xml:space="preserve">
+    <value>Close window</value>
+  </data>
+  <data name="CloseDialog.Message" xml:space="preserve">
+    <value>Minimize to the tray and keep running in the background, or exit the app?</value>
+  </data>
+  <data name="CloseDialog.Exit" xml:space="preserve">
+    <value>Exit</value>
+  </data>
+  <data name="CloseDialog.Remember" xml:space="preserve">
+    <value>Remember my choice and do not ask again</value>
+  </data>
+  <data name="ProxyForm.Scheme" xml:space="preserve">
+    <value>Type</value>
+  </data>
+  <data name="ProxyPool.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="ProxyDialog.TestFail" xml:space="preserve">
+    <value>Connection failed: {0}</value>
+  </data>
+  <data name="ProxyForm.Port" xml:space="preserve">
+    <value>Port *</value>
+  </data>
+  <data name="NetworkHeading.Text" xml:space="preserve">
+    <value>Network</value>
+  </data>
+  <data name="ProxyStrategy.RoundRobin" xml:space="preserve">
+    <value>Round robin</value>
+  </data>
+  <data name="ProxyDialog.Save" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="ProxyForm.Username" xml:space="preserve">
+    <value>Username (optional)</value>
+  </data>
+  <data name="ProxyDialog.Add" xml:space="preserve">
+    <value>Add</value>
+  </data>
+  <data name="ProxyPool.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="ProxyForm.Host" xml:space="preserve">
+    <value>Host *</value>
+  </data>
+  <data name="ProxyStrategyCard.Header" xml:space="preserve">
+    <value>Selection strategy</value>
+  </data>
+  <data name="ProxyStrategy.Random" xml:space="preserve">
+    <value>Random</value>
+  </data>
+  <data name="ProxyDialog.Title" xml:space="preserve">
+    <value>Manage proxy nodes</value>
+  </data>
+  <data name="ProxyDialog.Testing" xml:space="preserve">
+    <value>Testing…</value>
+  </data>
+  <data name="ProxyNodesCard.Header" xml:space="preserve">
+    <value>Proxy nodes</value>
+  </data>
+  <data name="ProxyDialog.Test" xml:space="preserve">
+    <value>Test</value>
+  </data>
+  <data name="ProxyDialog.TestOk" xml:space="preserve">
+    <value>Connected in {0}</value>
+  </data>
+  <data name="ProxyForm.Name" xml:space="preserve">
+    <value>Name (optional)</value>
+  </data>
+  <data name="ProxyDialog.Invalid" xml:space="preserve">
+    <value>Enter a valid host and port</value>
+  </data>
+  <data name="ProxyStrategy.Failover" xml:space="preserve">
+    <value>Failover</value>
+  </data>
+  <data name="ProxyDialog.Delete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="ProxyPoolCard.Description" xml:space="preserve">
+    <value>Route hotel API queries through your own proxies; the sign-in page still uses the system network</value>
+  </data>
+  <data name="ProxyPoolCard.Header" xml:space="preserve">
+    <value>Enable proxy pool</value>
+  </data>
+  <data name="ProxyNodesButton.Content" xml:space="preserve">
+    <value>Manage</value>
+  </data>
+  <data name="ProxyStrategyCard.Description" xml:space="preserve">
+    <value>Round robin cycles through every node; failover prefers the first healthy node</value>
+  </data>
+  <data name="ProxyDialog.AutoHint" xml:space="preserve">
+    <value>Edits update this node live — click Save to persist</value>
+  </data>
+  <data name="ProxyDialog.EmptyHint" xml:space="preserve">
+    <value>No nodes yet — fill in the required (*) fields on the right</value>
+  </data>
+  <data name="ProxyDialog.MissingTitle" xml:space="preserve">
+    <value>Details required</value>
+  </data>
+  <data name="ProxyDialog.MissingBody" xml:space="preserve">
+    <value>Host and port are required. They are saved to the selected node as you type.</value>
+  </data>
+  <data name="ProxyPoolCard.NoNodesWarning" xml:space="preserve">
+    <value>Proxy pool is enabled, but no nodes are configured yet (using direct connection)</value>
+  </data>
+  <data name="ProxyPoolCard.NeedNodesTitle" xml:space="preserve">
+    <value>No proxy nodes configured</value>
+  </data>
+  <data name="ProxyPoolCard.NeedNodesMessage" xml:space="preserve">
+    <value>Proxy pool is on, but there are no valid nodes yet. Click Manage to add at least one node, otherwise requests will stay direct.</value>
+  </data>
+  <data name="ProxyNodesCard.CountDescription" xml:space="preserve">
+    <value>{0} node(s) configured (HTTP / HTTPS, passwords DPAPI-encrypted)</value>
+  </data>
+  <data name="ProxyNodesCard.EmptyDescription" xml:space="preserve">
+    <value>No nodes configured yet; click Manage to add HTTP / HTTPS proxies</value>
+  </data>
+  <data name="ProxyForm.PasswordOptional" xml:space="preserve">
+    <value>Password (optional)</value>
+  </data>
+  <data name="ProxyForm.PasswordSavedHint" xml:space="preserve">
+    <value>Saved; leave blank to keep current</value>
+  </data>
+  <data name="ProxyForm.ClearPassword" xml:space="preserve">
+    <value>Clear saved password</value>
+  </data>
+  <data name="ProxyForm.NamePlaceholder" xml:space="preserve">
+    <value>Custom node name</value>
+  </data>
+  <data name="ProxyForm.HostPlaceholder" xml:space="preserve">
+    <value>e.g. 127.0.0.1 or proxy.example.com</value>
+  </data>
+  <data name="ProxyForm.PortPlaceholder" xml:space="preserve">
+    <value>1 - 65535, e.g. 7890</value>
+  </data>
+  <data name="ProxyForm.UsernamePlaceholder" xml:space="preserve">
+    <value>Required only if proxy needs auth</value>
+  </data>
+  <data name="ProxyDialog.DraftNode" xml:space="preserve">
+    <value>New node draft</value>
+  </data>
+  <data name="ProxyDialog.DraftBadge" xml:space="preserve">
+    <value>[Draft] {0}</value>
+  </data>
+  <data name="ProxyDialog.CommitDraft" xml:space="preserve">
+    <value>Add to list</value>
+  </data>
+  <data name="ProxyDialog.DiscardDraft" xml:space="preserve">
+    <value>Discard draft</value>
+  </data>
+  <data name="ProxyDialog.DraftHint" xml:space="preserve">
+    <value>Editing draft: fields marked * are required. Click Add to list or Save when done</value>
+  </data>
+  <data name="ProxyDialog.DraftReadyHint" xml:space="preserve">
+    <value>Draft is ready. Click Add to list or Save to apply</value>
+  </data>
+  <data name="ProxyDialog.DraftParsedHint" xml:space="preserve">
+    <value>Detected proxy scheme, host, and port automatically</value>
+  </data>
+  <data name="ProxyDialog.AddedHint" xml:space="preserve">
+    <value>Added to list; edits update automatically — click Save to persist</value>
+  </data>
+  <data name="ProxyDialog.PasswordClearedHint" xml:space="preserve">
+    <value>Saved password cleared for this node</value>
+  </data>
+  <data name="ProxyDialog.ErrorTitle" xml:space="preserve">
+    <value>Invalid input</value>
+  </data>
+  <data name="ProxyDialog.DuplicateTitle" xml:space="preserve">
+    <value>Duplicate node</value>
+  </data>
+  <data name="ProxyDialog.MissingHost" xml:space="preserve">
+    <value>Host is required, e.g. 127.0.0.1 or proxy.example.com.</value>
+  </data>
+  <data name="ProxyDialog.InvalidHost" xml:space="preserve">
+    <value>Invalid host format: enter a domain, IPv4, or IPv6 without spaces or paths.</value>
+  </data>
+  <data name="ProxyDialog.MissingPort" xml:space="preserve">
+    <value>Port is required (1 – 65535).</value>
+  </data>
+  <data name="ProxyDialog.InvalidPort" xml:space="preserve">
+    <value>Invalid port: enter an integer between 1 and 65535.</value>
+  </data>
+  <data name="ProxyDialog.PasswordWithoutUsername" xml:space="preserve">
+    <value>Username is required when a password is set; clear the password if no auth is needed.</value>
+  </data>
+  <data name="ProxyDialog.DuplicateBody" xml:space="preserve">
+    <value>A node with the same type, host, port, and username already exists.</value>
+  </data>
+  <data name="Price.StayRange" xml:space="preserve">
+    <value>Check-in {0} · Check-out {1}</value>
+  </data>
+  <data name="Common.NotSet" xml:space="preserve">
+    <value>Not set</value>
+  </data>
+  <data name="Price.RefreshNow" xml:space="preserve">
+    <value>Refresh now</value>
+  </data>
+  <data name="JitterToggle.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="JitterToggle.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="ExportHistory.EmptyTitle" xml:space="preserve">
+    <value>No history to export</value>
+  </data>
+  <data name="ExportHistory.EmptyMessage" xml:space="preserve">
+    <value>There are no price samples to export yet.</value>
+  </data>
+  <data name="ExportHistory.SuccessTitle" xml:space="preserve">
+    <value>Export complete</value>
+  </data>
+  <data name="ExportHistory.SuccessMessage" xml:space="preserve">
+    <value>Exported {0} record(s) to CSV.</value>
+  </data>
+  <data name="Push.GotifyNotConfiguredTitle" xml:space="preserve">
+    <value>Gotify not configured</value>
+  </data>
+  <data name="Push.GotifyNotConfiguredMessage" xml:space="preserve">
+    <value>Gotify notifications are on. Enter the server URL and application token to send alerts.</value>
+  </data>
+  <data name="Price.ChartCurrent" xml:space="preserve">
+    <value>Current ¥{0}</value>
+  </data>
+  <data name="Price.ChartMin" xml:space="preserve">
+    <value>Low ¥{0}</value>
+  </data>
+  <data name="Price.ChartMax" xml:space="preserve">
+    <value>High ¥{0}</value>
+  </data>
+  <data name="Price.ChartTarget" xml:space="preserve">
+    <value>Target ¥{0}</value>
+  </data>
+  <data name="Price.ChartTargetReached" xml:space="preserve">
+    <value>¥{0} below target</value>
+  </data>
+  <data name="Price.ChartTargetMet" xml:space="preserve">
+    <value>Target reached</value>
+  </data>
+  <data name="Price.ChartTargetGap" xml:space="preserve">
+    <value>¥{0} above target</value>
+  </data>
+  <data name="Price.BadgeReached" xml:space="preserve">
+    <value>Reached</value>
+  </data>
+  <data name="Price.BadgeTarget" xml:space="preserve">
+    <value>Target ¥{0}</value>
+  </data>
+  <data name="Price.RoomAddedTitle" xml:space="preserve">
+    <value>Added to monitor</value>
+  </data>
+  <data name="Price.RoomAddedMessage" xml:space="preserve">
+    <value>Added "{0}" to the watch list.</value>
+  </data>
+  <data name="BadgeNotificationCard.Header" xml:space="preserve">
+    <value>Taskbar badge</value>
+  </data>
+  <data name="BadgeNotificationCard.Description" xml:space="preserve">
+    <value>Show status badges on the taskbar icon while monitoring or when alerts arrive</value>
+  </data>
+  <data name="BadgeNotification.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="BadgeNotification.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="Push.SessionExpiredTitle" xml:space="preserve">
+    <value>Ctrip session expired</value>
+  </data>
+  <data name="Push.SessionExpiredMessage" xml:space="preserve">
+    <value>Your Ctrip login session has expired. Price monitoring may fail to fetch updated room rates. Please sign in again on the Account page.</value>
+  </data>
+  <data name="Push.SessionExpiredAction" xml:space="preserve">
+    <value>Sign in</value>
+  </data>
+  <data name="Push.SessionExpiredLater" xml:space="preserve">
+    <value>Later</value>
+  </data>
+  <data name="Price.ExpiredRoomsCleanedTitle" xml:space="preserve">
+    <value>Expired rooms removed</value>
+  </data>
+  <data name="Price.ExpiredRoomsCleanedMessage" xml:space="preserve">
+    <value>Automatically removed {0} watched room(s) whose check-in date had already passed:</value>
+  </data>
+  <data name="Common.GotIt" xml:space="preserve">
+    <value>Got it</value>
+  </data>
+  <data name="Price.SearchPrompt" xml:space="preserve">
+    <value>Type a hotel name to search</value>
+  </data>
+  <data name="Price.SearchingHotels" xml:space="preserve">
+    <value>Searching...</value>
+  </data>
+  <data name="Price.SearchNoResults" xml:space="preserve">
+    <value>No matching hotels found</value>
+  </data>
+  <data name="Account.ListHeader" xml:space="preserve">
+    <value>Saved accounts</value>
+  </data>
+  <data name="Account.ListCount" xml:space="preserve">
+    <value>{0} Ctrip account(s) saved. Switch anytime to compare member prices</value>
+  </data>
+  <data name="Account.AddAccount" xml:space="preserve">
+    <value>Add account</value>
+  </data>
+  <data name="Account.CancelAdd" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Account.AddingBanner" xml:space="preserve">
+    <value>Adding a new account. Sign in to another Ctrip account below; canceling keeps saved accounts intact.</value>
+  </data>
+  <data name="Account.ActiveBadge" xml:space="preserve">
+    <value>Active</value>
+  </data>
+  <data name="Account.Switch" xml:space="preserve">
+    <value>Switch</value>
+  </data>
+  <data name="Account.Remove" xml:space="preserve">
+    <value>Remove account</value>
+  </data>
+  <data name="Account.RemoveTitle" xml:space="preserve">
+    <value>Remove saved account</value>
+  </data>
+  <data name="Account.RemoveConfirm" xml:space="preserve">
+    <value>Remove account "{0}" and clear its local cookies?</value>
+  </data>
+  <data name="Account.SwitchedTitle" xml:space="preserve">
+    <value>Account switched</value>
+  </data>
+  <data name="Account.SwitchedMessage" xml:space="preserve">
+    <value>Active account switched to {0}</value>
+  </data>
+  <data name="Account.AddedTitle" xml:space="preserve">
+    <value>Account added</value>
+  </data>
+  <data name="Account.AddedMessage" xml:space="preserve">
+    <value>Saved and switched to the newly signed-in Ctrip account</value>
+  </data>
+  <data name="Account.ManageAccounts" xml:space="preserve">
+    <value>Manage accounts</value>
+  </data>
+  <data name="Account.SignOutCurrent" xml:space="preserve">
+    <value>Sign out current account</value>
+  </data>
+  <data name="Account.ExpandMore" xml:space="preserve">
+    <value>Show {0} more account(s)</value>
+  </data>
+  <data name="Account.CollapseMore" xml:space="preserve">
+    <value>Show fewer accounts</value>
+  </data>
+  <data name="Price.RecentSearches" xml:space="preserve">
+    <value>Recent searches</value>
+  </data>
+  <data name="Price.ClearRecentSearches" xml:space="preserve">
+    <value>Clear</value>
+  </data>
+  <data name="Price.RemoveRecentSearch" xml:space="preserve">
+    <value>Remove from recent searches</value>
+  </data>
+</root>

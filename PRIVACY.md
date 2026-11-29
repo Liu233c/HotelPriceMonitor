@@ -47,7 +47,7 @@
 
 上述数据保存在当前 Windows 用户目录下：
 
-`%LOCALAPPDATA%\ctripHotelMonitor\`
+`%LOCALAPPDATA%\HotelPriceMonitor\`
 
 | 文件/目录 | 内容 |
 | --- | --- |
@@ -100,7 +100,7 @@
 - **退出登录**：清除本机保存的登录 Cookie 和登录状态；
 - **降价历史页 → 清空记录**：删除全部降价记录；
 - **设置 → 清空历史记录**：删除价格采样历史（不影响降价记录，除非另行清空）；
-- **删除数据目录**：退出本应用后删除 `%LOCALAPPDATA%\ctripHotelMonitor`，即可清除全部本地数据；
+- **删除数据目录**：退出本应用后删除 `%LOCALAPPDATA%\HotelPriceMonitor`，即可清除全部本地数据；
 - **卸载**：删除程序目录，并按上述方式删除数据目录。
 
 删除后无法恢复。
@@ -117,7 +117,7 @@
 
 如对本政策或本应用的数据处理有疑问，可通过项目仓库提交 Issue：
 
-https://github.com/Liu233c/ctripHotelMonitor/issues
+https://github.com/Liu233c/HotelPriceMonitor/issues
 
 ## 11. 其他
 
@@ -172,7 +172,7 @@ The App does not collect your name, phone number, email address, contacts, locat
 
 Data is stored under the current Windows user profile:
 
-`%LOCALAPPDATA%\ctripHotelMonitor\`
+`%LOCALAPPDATA%\HotelPriceMonitor\`
 
 | File / directory | Contents |
 | --- | --- |
@@ -225,7 +225,7 @@ You can delete data at any time:
 - **Sign out**: clears locally saved sign-in cookies and sign-in state;
 - **Price drop history → Clear records**: deletes all price-drop records;
 - **Settings → Clear history**: deletes price sample history (does not affect price-drop records unless cleared separately);
-- **Delete data directory**: exit the App, then delete `%LOCALAPPDATA%\ctripHotelMonitor` to remove all local data;
+- **Delete data directory**: exit the App, then delete `%LOCALAPPDATA%\HotelPriceMonitor` to remove all local data;
 - **Uninstall**: remove the program directory and delete the data directory as described above.
 
 Deleted data cannot be recovered.
@@ -242,7 +242,7 @@ We may update this policy as the App changes. Updated text will be published on 
 
 If you have questions about this policy or the App's data processing, please open an issue in the project repository:
 
-https://github.com/Liu233c/ctripHotelMonitor/issues
+https://github.com/Liu233c/HotelPriceMonitor/issues
 
 ## 11. Miscellaneous
 

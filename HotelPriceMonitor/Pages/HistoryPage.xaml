@@ -1,0 +1,157 @@
+<Page
+    x:Class="HotelPriceMonitor.Pages.HistoryPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:HotelPriceMonitor.Controls"
+    xmlns:local="using:HotelPriceMonitor.Pages">
+
+    <Page.Resources>
+        <Style x:Key="HistoryMetaText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style x:Key="HistoryPrimaryText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style x:Key="HistoryHeaderText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style x:Key="HistoryRowItemStyle" TargetType="ListViewItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="UseSystemFocusVisuals" Value="False" />
+        </Style>
+    </Page.Resources>
+
+    <Grid x:Name="HistoryRootGrid" Padding="36" RowSpacing="16" Loaded="HistoryRootGrid_Loaded">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid>
+            <TextBlock x:Name="PageTitle" x:Uid="HistoryTitle" Style="{StaticResource TitleTextBlockStyle}" />
+            <Button x:Name="ClearButton" HorizontalAlignment="Right" VerticalAlignment="Center"
+                    Click="ClearButton_Click" />
+        </Grid>
+
+        <Border x:Name="HistoryCard" Grid.Row="1" CornerRadius="8" BorderThickness="1"
+                controls:CardShadow.IsEnabled="True"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- 表头（无数据时自动隐藏） -->
+                <Grid x:Name="TableHeader" Height="44" Padding="20,0" ColumnSpacing="16"
+                      Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="96" />
+                        <ColumnDefinition Width="96" />
+                        <ColumnDefinition Width="120" />
+                        <ColumnDefinition Width="100" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="ItemHeader" Style="{StaticResource HistoryHeaderText}" VerticalAlignment="Center" />
+                    <TextBlock x:Name="OldPriceHeader" Grid.Column="1" Style="{StaticResource HistoryHeaderText}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                    <TextBlock x:Name="NewPriceHeader" Grid.Column="2" Style="{StaticResource HistoryHeaderText}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                    <TextBlock x:Name="DropHeader" Grid.Column="3" Style="{StaticResource HistoryHeaderText}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                    <TextBlock x:Name="StatusHeader" Grid.Column="4" Style="{StaticResource HistoryHeaderText}" VerticalAlignment="Center" />
+                </Grid>
+
+                <Grid Grid.Row="1">
+                    <ListView x:Name="HistoryList"
+                              ItemsSource="{x:Bind Records, Mode=OneWay}"
+                              SelectionMode="None"
+                              IsItemClickEnabled="False"
+                              ContainerContentChanging="HistoryList_ContainerContentChanging"
+                              ItemContainerStyle="{StaticResource HistoryRowItemStyle}">
+                        <ListView.ItemContainerTransitions>
+                            <TransitionCollection>
+                                <AddDeleteThemeTransition />
+                                <RepositionThemeTransition />
+                            </TransitionCollection>
+                        </ListView.ItemContainerTransitions>
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="local:HistoryRecord">
+                                <Border BorderThickness="0,0,0,1"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                                    <Grid MinHeight="64" Padding="20,8" ColumnSpacing="16">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="96" />
+                                        <ColumnDefinition Width="96" />
+                                        <ColumnDefinition Width="120" />
+                                        <ColumnDefinition Width="100" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel VerticalAlignment="Center" Spacing="2">
+                                        <TextBlock Text="{x:Bind HotelName}" Style="{StaticResource HistoryPrimaryText}" />
+                                        <TextBlock Text="{x:Bind Subtitle}" Style="{StaticResource HistoryMetaText}" />
+                                    </StackPanel>
+
+                                    <TextBlock Grid.Column="1" Text="{x:Bind OldPrice}"
+                                               VerticalAlignment="Center" HorizontalAlignment="Right"
+                                               Typography.NumeralAlignment="Tabular" FontSize="14" />
+
+                                    <TextBlock Grid.Column="2" Text="{x:Bind NewPrice}"
+                                               VerticalAlignment="Center" HorizontalAlignment="Right"
+                                               Typography.NumeralAlignment="Tabular" FontSize="14" />
+
+                                    <StackPanel Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right" Spacing="2">
+                                        <TextBlock Text="{x:Bind Drop}" FontSize="14" FontWeight="SemiBold"
+                                                   HorizontalAlignment="Right" Typography.NumeralAlignment="Tabular"
+                                                   Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                                        <StackPanel Orientation="Horizontal" Spacing="3" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                            <FontIcon Glyph="&#xE74B;" FontSize="10"
+                                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                      VerticalAlignment="Center" />
+                                            <TextBlock Text="{x:Bind DropPercent}" Style="{StaticResource HistoryMetaText}"
+                                                       Typography.NumeralAlignment="Tabular" />
+                                        </StackPanel>
+                                    </StackPanel>
+
+                                    <Border Grid.Column="4" Background="{x:Bind StatusBackground}"
+                                            CornerRadius="12" Padding="12,5"
+                                            HorizontalAlignment="Left" VerticalAlignment="Center">
+                                        <TextBlock Text="{x:Bind Status}" FontSize="12"
+                                                   Foreground="{x:Bind StatusForeground}" />
+                                    </Border>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+
+                    <StackPanel x:Name="EmptyStatePanel"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Spacing="12"
+                                MaxWidth="420"
+                                Visibility="Collapsed"
+                                IsHitTestVisible="False">
+                        <FontIcon Glyph="&#xE81C;" FontSize="48"
+                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                  HorizontalAlignment="Center" />
+                        <TextBlock x:Name="EmptyText"
+                                   HorizontalAlignment="Center"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Style="{StaticResource BodyTextBlockStyle}" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</Page>

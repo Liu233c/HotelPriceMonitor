@@ -1,0 +1,185 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>HotelPriceMonitor</RootNamespace>
+    <AssemblyName>HotelPriceMonitor</AssemblyName>
+    <AppxPackageName>HotelPriceMonitor</AppxPackageName>
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <Version>1.2.8</Version>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
+    <Platforms>x86;x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
+    <PublishProfile>win-$(Platform).pubxml</PublishProfile>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType Condition="'$(PackageBuild)' != 'true'">None</WindowsPackageType>
+    <WindowsAppSDKSelfContained Condition="'$(WindowsAppSDKSelfContained)' == ''">true</WindowsAppSDKSelfContained>
+    <WinUISDKReferences>false</WinUISDKReferences>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefaultLanguage>en-US</DefaultLanguage>
+    <SatelliteResourceLanguages>en-US;zh-CN</SatelliteResourceLanguages>
+    <NoWarn>$(NoWarn);CS8305</NoWarn>
+
+  </PropertyGroup>
+
+  <!-- 打包为 MSIX（/p:PackageBuild=true）：生成可上传到 Microsoft Store 的 .msixupload -->
+  <PropertyGroup Condition="'$(PackageBuild)' == 'true'">
+    <WindowsPackageType>MSIX</WindowsPackageType>
+    <GenerateAppxPackageOnBuild>true</GenerateAppxPackageOnBuild>
+    <AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
+    <UapAppxPackageBuildMode>StoreUpload</UapAppxPackageBuildMode>
+    <AppxBundle>Never</AppxBundle>
+  </PropertyGroup>
+
+  <!-- 仅在确实遇到特定反射组件缺失时才添加 TrimmerRootAssembly；WinUI 3 2.7 / CsWinRT 已内置完整 AOT 注解，无需整包保留 Microsoft.WinUI -->
+
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\AppIcon.ico" LogicalName="HotelPriceMonitor.TrayIcon.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Assets\SplashScreen.scale-200.png" />
+    <Content Include="Assets\SplashScreen.png" />
+    <Content Include="Assets\LockScreenLogo.scale-200.png" />
+    <Content Include="Assets\LockScreenLogo.png" />
+    <Content Include="Assets\Square150x150Logo.scale-200.png" />
+    <Content Include="Assets\Square150x150Logo.png" />
+    <Content Include="Assets\Square44x44Logo.scale-200.png" />
+    <Content Include="Assets\Square44x44Logo.scale-400.png" />
+    <Content Include="Assets\Square44x44Logo.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-16.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-24.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-32.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-36.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-40.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-48.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-64.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-96.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-256.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-16_altform-unplated.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-24_altform-unplated.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-32_altform-unplated.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-36_altform-unplated.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-40_altform-unplated.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-48_altform-unplated.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-64_altform-unplated.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-96_altform-unplated.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-256_altform-unplated.png" />
+    <Content Include="Assets\StoreLogo.png" />
+    <Content Include="Assets\Wide310x150Logo.scale-200.png" />
+    <Content Include="Assets\Wide310x150Logo.png" />
+    <Content Include="Assets\AppIcon.ico" />
+    <Content Include="ProviderAssets\WidgetIcon.png" />
+    <Content Include="ProviderAssets\MonitorStatus.png" />
+    <Content Include="ProviderAssets\PriceDropHistory.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Manifest Include="$(ApplicationManifest)" />
+  </ItemGroup>
+
+  <!--
+    Defining the "Msix" ProjectCapability here allows the Single-project MSIX Packaging
+    Tools extension to be activated for this project even if the Windows App SDK Nuget
+    package has not yet been restored.
+  -->
+  <ItemGroup Condition="'$(DisableMsixProjectCapabilityAddedByProject)'!='true' and '$(EnableMsixTooling)'=='true'">
+    <ProjectCapability Include="Msix" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2957" />
+    <!-- 通知实现参照官方示例 CsUnpackagedAppNotifications -->
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
+    <!--
+      显式排除 Windows App SDK 中本应用未使用的 AI / ML / Search 模块，
+      避免带入 onnxruntime.dll、DirectML.dll、Microsoft.Windows.AI.*、Workloads、SemanticIndex、NPUDetect 等冗余组件。
+    -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.AI" Version="2.7.0" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.ML" Version="2.7.0" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Search" Version="2.7.0" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Windows.AI.MachineLearning" Version="2.5.96" ExcludeAssets="all" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="Assets\Comment.png">
+      <Pack>True</Pack>
+      <PackagePath>\</PackagePath>
+    </None>
+  </ItemGroup>
+
+  <!--
+    Defining the "HasPackageAndPublishMenuAddedByProject" property here allows the Solution
+    Explorer "Package and Publish" context menu entry to be enabled for this project even if
+    the Windows App SDK Nuget package has not yet been restored.
+  -->
+  <PropertyGroup Condition="'$(DisableHasPackageAndPublishMenuAddedByProject)'!='true' and '$(EnableMsixTooling)'=='true'">
+    <HasPackageAndPublishMenu>true</HasPackageAndPublishMenu>
+  </PropertyGroup>
+
+  <!-- Publish & Native AOT Properties（使用小写 true/false 匹配 MSIX targets 条件判断） -->
+  <PropertyGroup>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <PublishAot Condition="'$(PublishAot)' == '' and '$(Configuration)' == 'Release'">true</PublishAot>
+    <PublishAot Condition="'$(PublishAot)' == ''">false</PublishAot>
+    <PublishTrimmed Condition="'$(PublishAot)' == 'true'">true</PublishTrimmed>
+    <PublishTrimmed Condition="'$(PublishTrimmed)' == ''">false</PublishTrimmed>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <PackageIcon>Comment.png</PackageIcon>
+  </PropertyGroup>
+
+  <!-- Native AOT 性能与体积优化（仅 Release AOT 启用） -->
+  <PropertyGroup Condition="'$(PublishAot)' == 'true'">
+    <OptimizationPreference>Size</OptimizationPreference>
+    <IlcOptimizationPreference>Size</IlcOptimizationPreference>
+    <IlcFoldIdenticalMethodBodies>true</IlcFoldIdenticalMethodBodies>
+    <EventSourceSupport>false</EventSourceSupport>
+    <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
+    <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
+    <DebuggerSupport>false</DebuggerSupport>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <EnableUnsafeBinaryFormatterSerialization>false</EnableUnsafeBinaryFormatterSerialization>
+    <AutoreleasePoolSupport>false</AutoreleasePoolSupport>
+    <StripSymbols Condition="'$(PackageBuild)' != 'true'">true</StripSymbols>
+  </PropertyGroup>
+
+  <!-- MSIX 打包（Release 下同样启用 Native AOT；保留 CopyLocalFilesOutputGroup 让 MakePri 合并 WinUI/WinAppSDK .pri，WinAppSdkRemoveLinkedFilesFromPayload 会自动剔除托管 AOT 中间程序集） -->
+  <PropertyGroup Condition="'$(PackageBuild)' == 'true'">
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <PublishProfile></PublishProfile>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(PackageBuild)' == 'true' and '$(PublishAot)' == 'true'">
+    <IncludeDebugSymbolsProjectOutputGroup>false</IncludeDebugSymbolsProjectOutputGroup>
+  </PropertyGroup>
+
+  <!-- 发布文件夹时剔除原生 NuGet 附带的 *.pdb 以及应用未使用的多语言 .mui 目录（仅保留 en-US / zh-CN） -->
+  <Target Name="StripUnusedPayloadFromPublish" AfterTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'$(DebugSymbols)' == 'false' and '%(Extension)' == '.pdb'" />
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+                             Condition="'%(Extension)' == '.mui' and !$([System.String]::Copy('%(RelativePath)').StartsWith('en-US\', System.StringComparison.OrdinalIgnoreCase)) and !$([System.String]::Copy('%(RelativePath)').StartsWith('zh-CN\', System.StringComparison.OrdinalIgnoreCase))" />
+    </ItemGroup>
+  </Target>
+
+  <!-- 在 _ComputeAppxPackagePayload 之前剔除 Native AOT 不再需要的 CopyLocalFilesOutputGroup 与 BuiltProjectOutputGroup 托管输出（此时 MakePri 已合并所有 WinUI .pri） -->
+  <Target Name="StripCopyLocalFromAotMsix" AfterTargets="GetPackagingOutputs" BeforeTargets="_ComputeAppxPackagePayload" Condition="'$(PackageBuild)' == 'true' and '$(PublishAot)' == 'true'">
+    <ItemGroup>
+      <PackagingOutputs Remove="@(PackagingOutputs)"
+                        Condition="('%(OutputGroup)' == 'CopyLocalFilesOutputGroup' or '%(OutputGroup)' == 'BuiltProjectOutputGroup') and '%(Extension)' != '.pri'" />
+    </ItemGroup>
+  </Target>
+
+  <!-- MSIX 打包时同步剔除非 en-US / zh-CN 的多语言 .mui 及任何残留 AI/ML 文件，直接从 AppxPackagePayload 项集移除 -->
+  <Target Name="StripUnusedPayloadFromMsix" AfterTargets="_ComputeAppxPackagePayload" BeforeTargets="_GenerateAppxPackage" Condition="'$(PackageBuild)' == 'true'">
+    <ItemGroup>
+      <AppxPackagePayload Remove="@(AppxPackagePayload)"
+                          Condition="'%(Extension)' == '.mui' and !$([System.String]::Copy('%(TargetPath)').StartsWith('en-US\', System.StringComparison.OrdinalIgnoreCase)) and !$([System.String]::Copy('%(TargetPath)').StartsWith('zh-CN\', System.StringComparison.OrdinalIgnoreCase))" />
+      <AppxPackagePayload Remove="@(AppxPackagePayload)"
+                          Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(Filename)%(Extension)', '^(onnxruntime|DirectML|NPUDetect|PerceptiveStreaming|Microsoft\.Asg\.SemanticIndex|Microsoft\.ML\.|Microsoft\.Windows\.AI|Microsoft\.Windows\.Internal\.AI|Microsoft\.Windows\.Search|Microsoft\.Windows\.SemanticSearch|Microsoft\.Windows\.Vision|Microsoft\.Windows\.Workloads|Microsoft\.Windows\.Private\.Workloads|workloads)', System.Text.RegularExpressions.RegexOptions.IgnoreCase))" />
+    </ItemGroup>
+  </Target>
+
+</Project>

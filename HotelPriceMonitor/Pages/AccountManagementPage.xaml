@@ -1,0 +1,174 @@
+<Page x:Class="HotelPriceMonitor.Pages.AccountManagementPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:controls="using:HotelPriceMonitor.Controls">
+    <Grid Padding="36" RowSpacing="0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <TextBlock x:Name="PageTitle" Style="{StaticResource TitleTextBlockStyle}" />
+        <Grid x:Name="AccountContentGrid" Grid.Row="1" Margin="0,24,0,0" RowSpacing="16"
+              Loaded="AccountContentGrid_Loaded">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- 顶部已保存账号列表卡片 -->
+            <Border x:Name="AccountsCard"
+                    controls:CardShadow.IsEnabled="True"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    CornerRadius="8"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    Padding="18,14">
+                <StackPanel Spacing="12">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE77B;" FontSize="20" VerticalAlignment="Center"
+                                  Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                            <TextBlock x:Name="AccountsHeaderText" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock x:Name="AccountsStatusText" Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Button x:Name="AddAccountButton" Grid.Column="2" VerticalAlignment="Center"
+                                Click="AddAccountButton_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon x:Name="AddAccountButtonIcon" Glyph="&#xE710;" FontSize="12" VerticalAlignment="Center" />
+                                <TextBlock x:Name="AddAccountButtonText" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+
+                    <StackPanel x:Name="AccountsListRoot" Spacing="0">
+                        <StackPanel x:Name="VisibleAccountsPanel" Spacing="6" />
+
+                        <ScrollViewer x:Name="OverflowAccountsHost"
+                                      Visibility="Collapsed"
+                                      Height="0"
+                                      Opacity="0"
+                                      VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="OverflowAccountsPanel" Spacing="6" Padding="0,6,0,0" />
+                        </ScrollViewer>
+
+                        <Button x:Name="ToggleOverflowAccountsButton"
+                                Visibility="Collapsed"
+                                Margin="0,6,0,0"
+                                HorizontalAlignment="Stretch"
+                                Padding="10,5"
+                                Background="{ThemeResource SubtleFillColorTransparentBrush}"
+                                BorderThickness="0"
+                                Click="ToggleOverflowAccountsButton_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                                <TextBlock x:Name="ToggleOverflowAccountsText"
+                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           VerticalAlignment="Center" />
+                                <FontIcon x:Name="ToggleOverflowChevron"
+                                          Glyph="&#xE70D;"
+                                          FontSize="10"
+                                          Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                          VerticalAlignment="Center"
+                                          CenterPoint="5,5,0">
+                                    <FontIcon.RotationTransition>
+                                        <ScalarTransition Duration="0:0:0.2" />
+                                    </FontIcon.RotationTransition>
+                                </FontIcon>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- 下方登录 / 已登录状态面板 -->
+            <Border Grid.Row="1"
+                    controls:CardShadow.IsEnabled="True"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    CornerRadius="8"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- 添加新账号提示条：仅在点击“添加账号”后显示 -->
+                    <Border x:Name="AddAccountBanner" Visibility="Collapsed"
+                            Background="{ThemeResource SystemFillColorAttentionBackgroundBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="0,0,0,1"
+                            Padding="16,10">
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon Glyph="&#xE946;" FontSize="15" VerticalAlignment="Center"
+                                      Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                            <TextBlock x:Name="AddAccountBannerText" Grid.Column="1"
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       VerticalAlignment="Center"
+                                       TextWrapping="Wrap" />
+                        </Grid>
+                    </Border>
+
+                    <Grid x:Name="BrowserHost" Grid.Row="1">
+                        <!-- 加载/检查登录状态期间先隐藏网页，避免闪一下登录页；就绪后平滑淡入 -->
+                        <WebView2 x:Name="Browser" Source="https://m.ctrip.com/webapp/h5myinfo/accounts" Opacity="0">
+                            <WebView2.OpacityTransition>
+                                <ScalarTransition Duration="0:0:0.25" />
+                            </WebView2.OpacityTransition>
+                        </WebView2>
+
+                        <Grid x:Name="LoadingOverlay" IsHitTestVisible="False">
+                            <Grid.OpacityTransition>
+                                <ScalarTransition Duration="0:0:0.25" />
+                            </Grid.OpacityTransition>
+                            <Grid.TranslationTransition>
+                                <Vector3Transition Duration="0:0:0.25" />
+                            </Grid.TranslationTransition>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
+                                <ProgressRing x:Name="LoadingRing" Width="44" Height="44" IsActive="True"
+                                              HorizontalAlignment="Center" />
+                                <TextBlock x:Name="LoadingText" Style="{StaticResource BodyTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           TextWrapping="Wrap" TextAlignment="Center" MaxWidth="420" />
+                            </StackPanel>
+                        </Grid>
+
+                        <StackPanel x:Name="LoggedInHint" Opacity="0" Translation="0,8,0" IsHitTestVisible="False"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
+                            <StackPanel.OpacityTransition>
+                                <ScalarTransition Duration="0:0:0.25" />
+                            </StackPanel.OpacityTransition>
+                            <StackPanel.TranslationTransition>
+                                <Vector3Transition Duration="0:0:0.25" />
+                            </StackPanel.TranslationTransition>
+                            <FontIcon Glyph="&#xE73E;" FontSize="40"
+                                      Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                      HorizontalAlignment="Center" />
+                            <TextBlock x:Name="LoggedInHintText" Style="{StaticResource BodyTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextWrapping="Wrap" TextAlignment="Center" MaxWidth="540" />
+                            <Button x:Name="HintAddAccountButton" HorizontalAlignment="Center" Margin="0,4,0,0"
+                                    Click="AddAccountButton_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <FontIcon Glyph="&#xE710;" FontSize="12" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="HintAddAccountButtonText" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</Page>
