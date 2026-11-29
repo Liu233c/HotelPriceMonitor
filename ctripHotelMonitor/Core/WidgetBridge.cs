@@ -6,6 +6,10 @@ namespace ctripHotelMonitor.Core;
 /// <summary>小组件与应用之间的监控开关桥接状态。</summary>
 internal static class WidgetBridge
 {
+    public static string StateDirectory => Path.GetDirectoryName(StatePath)!;
+
+    public static string StateFileName => Path.GetFileName(StatePath);
+
     private static readonly string StatePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "ctripHotelMonitor",
@@ -87,7 +91,12 @@ internal static class WidgetBridge
             if (!System.Diagnostics.Process.TryGetProcessById(pid, out System.Diagnostics.Process? process))
                 return false;
             using (process)
-                return !process.HasExited;
+            {
+                if (process.HasExited) return false;
+                string name = process.ProcessName;
+                return name.Equals("HotelPriceMonitor", StringComparison.OrdinalIgnoreCase) ||
+                       name.Equals("ctripHotelMonitor", StringComparison.OrdinalIgnoreCase);
+            }
         }
         catch (Exception)
         {

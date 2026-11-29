@@ -8,7 +8,7 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
-                <ResourceDictionary Source="ms-appx:///DevWinUI/Themes/Generic.xaml" />
+                <ResourceDictionary Source="ms-appx:///Themes/Generic.xaml" />
                 <!-- Other merged dictionaries here -->
             </ResourceDictionary.MergedDictionaries>
             <!-- TitleBar 控件内部布局高度取自该资源，改成 48 才能让按钮背板铺满 48px 标题栏 -->

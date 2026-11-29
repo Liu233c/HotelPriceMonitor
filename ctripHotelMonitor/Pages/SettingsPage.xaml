@@ -1,26 +1,36 @@
-<Page x:Class="ctripHotelMonitor.Pages.SettingsPage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:dev="using:DevWinUI">
- <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-  <StackPanel Margin="36" Spacing="0">
+<Page x:Class="ctripHotelMonitor.Pages.SettingsPage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:controls="using:ctripHotelMonitor.Controls">
+ <Grid>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <StackPanel x:Name="SettingsCardsPanel" Margin="36" Spacing="0" Loaded="SettingsCardsPanel_Loaded">
    <TextBlock x:Name="SettingsTitleText" x:Uid="SettingsTitle" Style="{StaticResource TitleTextBlockStyle}" />
    <TextBlock x:Name="AppearanceHeadingText" x:Uid="AppearanceHeading" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,0" />
-   <dev:SettingsCard x:Name="ThemeCard" Margin="0,8,0,0"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE790;" /></dev:SettingsCard.HeaderIcon>
+   <controls:SettingsCard x:Name="ThemeCard" Margin="0,8,0,2"><controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE790;" /></controls:SettingsCard.HeaderIcon>
     <ComboBox x:Name="ThemeComboBox" Width="190" SelectionChanged="ThemeComboBox_SelectionChanged"><ComboBoxItem x:Uid="ThemeSystem" Tag="Default"/><ComboBoxItem x:Uid="ThemeLight" Tag="Light"/><ComboBoxItem x:Uid="ThemeDark" Tag="Dark"/></ComboBox>
-   </dev:SettingsCard>
-   <dev:SettingsCard x:Name="LanguageCard" Margin="0,2,0,0"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE774;" /></dev:SettingsCard.HeaderIcon>
+   </controls:SettingsCard>
+   <controls:SettingsCard x:Name="LanguageCard" Margin="0,2,0,2"><controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE774;" /></controls:SettingsCard.HeaderIcon>
     <ComboBox x:Name="LanguageComboBox" Width="190" SelectionChanged="LanguageComboBox_SelectionChanged"><ComboBoxItem x:Uid="LanguageEnglish" Tag="en-US"/><ComboBoxItem x:Uid="LanguageChinese" Tag="zh-CN"/></ComboBox>
-   </dev:SettingsCard>
-   <dev:SettingsCard x:Name="ChartAnimationCard" Margin="0,2,0,0"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE9D9;" /></dev:SettingsCard.HeaderIcon><ToggleSwitch x:Name="ChartAnimationToggle" Toggled="ChartAnimationToggle_Toggled" /></dev:SettingsCard>
+   </controls:SettingsCard>
+   <controls:SettingsCard x:Name="ChartAnimationCard" Margin="0,2,0,2"><controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE9D9;" /></controls:SettingsCard.HeaderIcon><ToggleSwitch x:Name="ChartAnimationToggle" Toggled="ChartAnimationToggle_Toggled" /></controls:SettingsCard>
+   <controls:SettingsCard x:Name="BadgeNotificationCard" Margin="0,2,0,12"><controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE91C;" /></controls:SettingsCard.HeaderIcon><ToggleSwitch x:Name="BadgeNotificationToggle" Toggled="BadgeNotificationToggle_Toggled" /></controls:SettingsCard>
    <TextBlock x:Name="HistoryHeadingText" x:Uid="HistoryHeading" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,0" />
-   <dev:SettingsCard x:Name="HistoryToggleCard" Margin="0,8,0,0"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE81C;" /></dev:SettingsCard.HeaderIcon><ToggleSwitch x:Name="HistoryToggle" IsOn="False" Toggled="HistoryToggle_Toggled" /></dev:SettingsCard>
-   <dev:SettingsCard x:Name="ClearHistoryCard" Margin="0,2,0,0"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xEA99;" /></dev:SettingsCard.HeaderIcon><Button x:Name="ClearHistoryButton" Width="100" Click="ClearHistoryButton_Click" /></dev:SettingsCard>
-   <dev:SettingsCard x:Name="ExportHistoryCard" Margin="0,2,0,12"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xEDE1;" /></dev:SettingsCard.HeaderIcon><Button x:Name="ExportHistoryButton" Width="100" Click="ExportHistoryButton_Click" /></dev:SettingsCard>
+   <controls:SettingsCard x:Name="HistoryToggleCard" Margin="0,8,0,2"><controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE81C;" /></controls:SettingsCard.HeaderIcon><ToggleSwitch x:Name="HistoryToggle" IsOn="False" Toggled="HistoryToggle_Toggled" /></controls:SettingsCard>
+   <controls:SettingsCard x:Name="ClearHistoryCard" Margin="0,2,0,2"><controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xEA99;" /></controls:SettingsCard.HeaderIcon><Button x:Name="ClearHistoryButton" Width="100" Click="ClearHistoryButton_Click" /></controls:SettingsCard>
+   <controls:SettingsCard x:Name="ExportHistoryCard" Margin="0,2,0,12"><controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xEDE1;" /></controls:SettingsCard.HeaderIcon><Button x:Name="ExportHistoryButton" Width="100" Click="ExportHistoryButton_Click" /></controls:SettingsCard>
    <TextBlock x:Name="SecurityHeadingText" x:Uid="SecurityHeading" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,0" />
-   <dev:SettingsCard x:Name="CookieEncryptionCard" Margin="0,8,0,0"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE72E;" /></dev:SettingsCard.HeaderIcon><ToggleSwitch x:Name="EncryptCookiesToggle" Toggled="EncryptCookiesToggle_Toggled" /></dev:SettingsCard>
-   <dev:SettingsCard x:Name="CloseToTrayCard" Margin="0,2,0,12"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8A7;" /></dev:SettingsCard.HeaderIcon><ToggleSwitch x:Name="CloseToTrayToggle" Toggled="CloseToTrayToggle_Toggled" /></dev:SettingsCard>
+   <controls:SettingsCard x:Name="CookieEncryptionCard" Margin="0,8,0,2"><controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE72E;" /></controls:SettingsCard.HeaderIcon><ToggleSwitch x:Name="EncryptCookiesToggle" Toggled="EncryptCookiesToggle_Toggled" /></controls:SettingsCard>
+   <controls:SettingsCard x:Name="CloseToTrayCard" Margin="0,2,0,12"><controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8A7;" /></controls:SettingsCard.HeaderIcon><ToggleSwitch x:Name="CloseToTrayToggle" Toggled="CloseToTrayToggle_Toggled" /></controls:SettingsCard>
+   <TextBlock x:Name="NetworkHeadingText" x:Uid="NetworkHeading" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,0" />
+   <controls:SettingsCard x:Name="ProxyPoolCard" Margin="0,8,0,2"><controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE968;" /></controls:SettingsCard.HeaderIcon><ToggleSwitch x:Name="ProxyPoolToggle" Toggled="ProxyPoolToggle_Toggled" /></controls:SettingsCard>
+   <controls:SettingsCard x:Name="ProxyStrategyCard" Margin="0,2,0,2"><controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8AB;" /></controls:SettingsCard.HeaderIcon>
+    <ComboBox x:Name="ProxyStrategyComboBox" Width="190" SelectionChanged="ProxyStrategyComboBox_SelectionChanged"><ComboBoxItem Tag="RoundRobin"/><ComboBoxItem Tag="Random"/><ComboBoxItem Tag="Failover"/></ComboBox>
+   </controls:SettingsCard>
+   <controls:SettingsCard x:Name="ProxyNodesCard" Margin="0,2,0,12"><controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE774;" /></controls:SettingsCard.HeaderIcon><Button x:Name="ProxyNodesButton" Width="100" Click="ProxyNodesButton_Click" /></controls:SettingsCard>
    <TextBlock x:Name="AboutHeadingText" x:Uid="AboutHeading" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,0" />
-   <dev:SettingsCard x:Name="PrivacyCard" Margin="0,8,0,0"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE72E;" /></dev:SettingsCard.HeaderIcon><Button x:Name="PrivacyButton" Width="100" Click="PrivacyButton_Click" /></dev:SettingsCard>
-   <dev:SettingsCard x:Name="RepositoryCard" Margin="0,2,0,0"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE774;" /></dev:SettingsCard.HeaderIcon><Button x:Name="RepositoryButton" Width="100" Click="RepositoryButton_Click" /></dev:SettingsCard>
-   <dev:SettingsCard x:Name="TestErrorCard" Margin="0,2,0,12"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7BA;" /></dev:SettingsCard.HeaderIcon><Button x:Name="TestErrorButton" Width="120" Click="TestErrorButton_Click" /></dev:SettingsCard>  </StackPanel>
- </ScrollViewer>
+   <controls:SettingsCard x:Name="PrivacyCard" Margin="0,8,0,2"><controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE72E;" /></controls:SettingsCard.HeaderIcon><Button x:Name="PrivacyButton" Width="100" Click="PrivacyButton_Click" /></controls:SettingsCard>
+   <controls:SettingsCard x:Name="RepositoryCard" Margin="0,2,0,2"><controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE774;" /></controls:SettingsCard.HeaderIcon><Button x:Name="RepositoryButton" Width="100" Click="RepositoryButton_Click" /></controls:SettingsCard>
+   <controls:SettingsCard x:Name="TestErrorCard" Margin="0,2,0,12"><controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7BA;" /></controls:SettingsCard.HeaderIcon><Button x:Name="TestErrorButton" Width="120" Click="TestErrorButton_Click" /></controls:SettingsCard>
+   </StackPanel>
+  </ScrollViewer>
+ </Grid>
 </Page>
 

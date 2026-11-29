@@ -213,9 +213,8 @@ internal static class ErrorReporter
             TextWrapping = TextWrapping.Wrap,
             FontFamily = new FontFamily("Consolas"),
             FontSize = 12,
-            MinWidth = 700,
             MinHeight = 280,
-            MaxHeight = 560,
+            MaxHeight = 520,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             IsSpellCheckEnabled = false,
             IsTextPredictionEnabled = false,
@@ -239,7 +238,11 @@ internal static class ErrorReporter
             Visibility = Visibility.Collapsed
         };
 
-        var panel = new StackPanel { Spacing = 8 };
+        var panel = new StackPanel
+        {
+            Spacing = 8,
+            MinWidth = 640
+        };
         panel.Children.Add(message);
         panel.Children.Add(logBox);
         panel.Children.Add(openLogFolder);
@@ -253,11 +256,12 @@ internal static class ErrorReporter
             PrimaryButtonText = AppLanguage.Get("ErrorReport.Send"),
             SecondaryButtonText = AppLanguage.Get("ErrorReport.Copy"),
             CloseButtonText = AppLanguage.Get("ErrorReport.Close"),
-            DefaultButton = ContentDialogButton.Close,
-            // 默认 ContentDialog 宽度只有 548，放宽后完整堆栈更易读。
-            MaxWidth = 940,
-            MaxHeight = 860
+            DefaultButton = ContentDialogButton.Close
         };
+        // 不能直接在 ContentDialog 上设 MaxWidth（会约束整个全屏遮罩宿主，导致弹窗偏左）；
+        // 通过 ContentDialogMaxWidth 资源放宽内容卡片宽度，弹窗会自动在窗口正中对齐。
+        dialog.Resources["ContentDialogMaxWidth"] = 760d;
+        dialog.Resources["ContentDialogMaxHeight"] = 820d;
 
         dialog.SecondaryButtonClick += (_, args) =>
         {
@@ -281,7 +285,7 @@ internal static class ErrorReporter
             _ = Launcher.LaunchUriAsync(new Uri(url));
         };
 
-        await dialog.ShowAsync();
+        await UiHelpers.ShowAnimatedDialogAsync(dialog);
     }
 
     /// <summary>

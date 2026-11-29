@@ -1,9 +1,13 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
-using System.Linq;
-using System.Net.Http;
+using System.IO;
 using System.Net;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
@@ -12,46 +16,64 @@ using System.Threading.Tasks;
 
 namespace ctripHotelMonitor.Ctrip;
 
-/// <summary>携程酒店房型查询客户端。所有实例共享同一个 HttpClient 与 Cookie 容器。</summary>
-internal static class CtripHotelRoomClient
+/// <summary>携程酒店房型查询客户端。通过 CtripHttp 共享连接池与 Cookie 容器。</summary>
+internal static partial class CtripHotelRoomClient
 {
     private const string ApiUrl = "https://m.ctrip.com/restapi/soa2/33278/getHotelRoomListInland";
     private const string ReferrerTemplate = "https://m.ctrip.com/webapp/hotels/xtaro/detail?hotelid={0}";
+    private const int MaxTitleScanChars = 64 * 1024;
 
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
     private static readonly SemaphoreSlim SessionGate = new(1, 1);
     private static bool _sessionInitialized;
 
-    /// <summary>两次房型查询之间至少间隔这么久：请求过密会被携程限流返回空列表。</summary>
-    private static readonly System.Threading.SemaphoreSlim RequestGate = new(1, 1);
-    private static readonly TimeSpan MinRequestGap = TimeSpan.FromSeconds(2.5);
-    private static DateTimeOffset _lastRequestAt = DateTimeOffset.MinValue;
+    /// <summary>两次房型查询之间至少间隔 2.5~3.1 秒（带随机抖动、单调时钟计时）：避免请求过密被携程限流。</summary>
+    private static readonly SemaphoreSlim RequestGate = new(1, 1);
+    private const int MinRequestGapMs = 2500;
+    private const int MaxRequestGapMs = 3100;
+    private static long _lastRequestTimestamp;
 
-    /// <summary>酒店 ID → 酒店名称（从详情页标题解析，查不到也缓存空串避免反复请求）。</summary>
-    private static readonly Dictionary<string, string> HotelNameCache = new(StringComparer.Ordinal);
+    /// <summary>酒店 ID → 酒店名称缓存；非空结果长期缓存，失败空串仅缓存 5 分钟以便网络恢复后重试。</summary>
+    private static readonly TimeSpan FailedNameCacheTtl = TimeSpan.FromMinutes(5);
+    private static readonly Dictionary<string, (string Name, DateTimeOffset CachedAt)> HotelNameCache = new(StringComparer.Ordinal);
+
+    private static readonly SearchValues<string> PolicyKeywords = SearchValues.Create(
+        ["入住", "早餐", "取消", "赠", "安检", "粥", "担保", "押金", "预付", "等待确认", "代理", "特惠"],
+        StringComparison.Ordinal);
+
+    [GeneratedRegex("<title>(.*?)</title>", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    private static partial Regex HtmlTitleRegex();
 
     /// <summary>
-    /// 取酒店名称：房型接口不返回酒店名，改从酒店详情页的 &lt;title&gt; 里解析。
+    /// 取酒店名称：房型接口不返回酒店名，改从酒店详情页的 &lt;title&gt; 里流式解析（读到 &lt;/title&gt; 即停止）。
     /// 旧版本的记录没有保存酒店名，通知里需要显示具体酒店时用它补齐。
     /// </summary>
     public static async Task<string> GetHotelNameAsync(string hotelId, CancellationToken cancellationToken = default)
     {
         lock (HotelNameCache)
         {
-            if (HotelNameCache.TryGetValue(hotelId, out string? cached)) return cached;
+            if (HotelNameCache.TryGetValue(hotelId, out var cached) &&
+                (cached.Name.Length > 0 || DateTimeOffset.UtcNow - cached.CachedAt < FailedNameCacheTtl))
+                return cached.Name;
         }
 
         string name = "";
         try
         {
-            using HttpClient httpClient = CtripHttp.CreateClient(Timeout);
             string url = string.Format(CultureInfo.InvariantCulture, ReferrerTemplate, Uri.EscapeDataString(hotelId));
-            using HttpResponseMessage response = await httpClient.GetAsync(url, cancellationToken).ConfigureAwait(false);
-            if (response.IsSuccessStatusCode)
+            string htmlHead = await CtripHttp.ExecuteAsync(Timeout, async (httpClient, ct) =>
             {
-                string html = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-                name = ExtractHotelName(html);
-            }
+                using HttpResponseMessage response = await httpClient
+                    .GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct)
+                    .ConfigureAwait(false);
+                // 非 2xx 时抛出以便代理池标记异常节点并切换重试。
+                response.EnsureSuccessStatusCode();
+
+                await using Stream stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                return await ReadUntilTitleEndAsync(stream, ct).ConfigureAwait(false);
+            }, cancellationToken).ConfigureAwait(false);
+            if (htmlHead.Length > 0)
+                name = ExtractHotelName(htmlHead);
         }
         catch (Exception)
         {
@@ -60,16 +82,41 @@ internal static class CtripHotelRoomClient
 
         lock (HotelNameCache)
         {
-            HotelNameCache[hotelId] = name;
+            HotelNameCache[hotelId] = (name, DateTimeOffset.UtcNow);
         }
 
         return name;
     }
 
+    private static async Task<string> ReadUntilTitleEndAsync(Stream stream, CancellationToken ct)
+    {
+        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 4096, leaveOpen: true);
+        var sb = new StringBuilder(4096);
+        char[] buffer = ArrayPool<char>.Shared.Rent(4096);
+        try
+        {
+            while (sb.Length < MaxTitleScanChars)
+            {
+                int read = await reader.ReadAsync(buffer.AsMemory(0, Math.Min(buffer.Length, MaxTitleScanChars - sb.Length)), ct).ConfigureAwait(false);
+                if (read <= 0) break;
+
+                sb.Append(buffer, 0, read);
+                if (sb.ToString().IndexOf("</title>", StringComparison.OrdinalIgnoreCase) >= 0)
+                    break;
+            }
+
+            return sb.ToString();
+        }
+        finally
+        {
+            ArrayPool<char>.Shared.Return(buffer);
+        }
+    }
+
     /// <summary>详情页标题形如“携程酒店-海友酒店(上海大学宝山校区沪太路店)预订-…”。</summary>
     private static string ExtractHotelName(string html)
     {
-        Match title = Regex.Match(html, "<title>(.*?)</title>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+        Match title = HtmlTitleRegex().Match(html);
         if (!title.Success) return "";
 
         string text = WebUtility.HtmlDecode(title.Groups[1].Value).Trim();
@@ -87,63 +134,115 @@ internal static class CtripHotelRoomClient
     public static async Task<IReadOnlyList<HotelRoom>> GetRoomsAsync(
         string hotelId, DateTime checkIn, DateTime checkOut, CancellationToken cancellationToken = default)
     {
-        await EnsureSessionAsync(cancellationToken).ConfigureAwait(false);
+        await EnsureSessionAsync(force: false, cancellationToken).ConfigureAwait(false);
 
         // 串行化并限制频率：短时间连续查询会被携程限流，表现为返回空房型列表。
         await RequestGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            TimeSpan sinceLast = DateTimeOffset.Now - _lastRequestAt;
-            if (sinceLast < MinRequestGap)
-                await Task.Delay(MinRequestGap - sinceLast, cancellationToken).ConfigureAwait(false);
-            _lastRequestAt = DateTimeOffset.Now;
+            await WaitForRequestGapAsync(cancellationToken).ConfigureAwait(false);
 
-            IReadOnlyList<HotelRoom> rooms = await QueryRoomsAsync(hotelId, checkIn, checkOut, cancellationToken).ConfigureAwait(false);
-            if (rooms.Count > 0) return rooms;
+            (IReadOnlyList<HotelRoom> rooms, bool hasHotelData) =
+                await QueryRoomsAsync(hotelId, checkIn, checkOut, overrideCid: null, cancellationToken).ConfigureAwait(false);
+            if (rooms.Count > 0 || hasHotelData)
+                return rooms;
 
-            // 空房型列表多由会话被限流引起：换一个 GUID 重新预热会话后再试一次。
-            CtripSession.CookieContainer.Add(new Cookie("GUID", Guid.NewGuid().ToString("N"), "/", ".ctrip.com"));
-            _sessionInitialized = false;
-            await EnsureSessionAsync(cancellationToken).ConfigureAwait(false);
-            _lastRequestAt = DateTimeOffset.Now;
-            return await QueryRoomsAsync(hotelId, checkIn, checkOut, cancellationToken).ConfigureAwait(false);
+            // 返回空结构（无 physicRoomMap/saleRoomMap）多为瞬时限流：
+            // 仅在未登录时刷新匿名 GUID Cookie 并重新预热；已登录时保留真实会话 GUID，仅更换临时 cid / x-traceID 重试一次。
+            if (!CtripSession.IsSignedIn)
+            {
+                CtripSession.CookieContainer.Add(new Cookie("GUID", Guid.NewGuid().ToString("N"), "/", ".ctrip.com"));
+                await EnsureSessionAsync(force: true, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await Task.Delay(RandomNumberGenerator.GetInt32(1200, 1801), cancellationToken).ConfigureAwait(false);
+            }
+
+            (IReadOnlyList<HotelRoom> retryRooms, _) =
+                await QueryRoomsAsync(hotelId, checkIn, checkOut, overrideCid: Guid.NewGuid().ToString("N"), cancellationToken).ConfigureAwait(false);
+            return retryRooms;
         }
         finally
         {
+            _lastRequestTimestamp = Stopwatch.GetTimestamp();
             RequestGate.Release();
         }
     }
 
-    private static async Task<IReadOnlyList<HotelRoom>> QueryRoomsAsync(
-        string hotelId, DateTime checkIn, DateTime checkOut, CancellationToken cancellationToken)
+    private static async Task WaitForRequestGapAsync(CancellationToken cancellationToken)
+    {
+        if (_lastRequestTimestamp == 0) return;
+
+        TimeSpan elapsed = Stopwatch.GetElapsedTime(_lastRequestTimestamp);
+        TimeSpan targetGap = TimeSpan.FromMilliseconds(RandomNumberGenerator.GetInt32(MinRequestGapMs, MaxRequestGapMs + 1));
+        if (elapsed < targetGap)
+            await Task.Delay(targetGap - elapsed, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<(IReadOnlyList<HotelRoom> Rooms, bool HasHotelData)> QueryRoomsAsync(
+        string hotelId, DateTime checkIn, DateTime checkOut, string? overrideCid, CancellationToken cancellationToken)
     {
         string? guid = CtripSession.CookieContainer.GetCookies(CtripSession.CookieUri)["GUID"]?.Value;
-        string requestBody = BuildRequestBody(hotelId, checkIn, checkOut, guid);
+        byte[] requestBody = BuildRequestBody(hotelId, checkIn, checkOut, guid, overrideCid);
         string referrer = string.Format(CultureInfo.InvariantCulture, ReferrerTemplate, Uri.EscapeDataString(hotelId));
+        string traceGuid = overrideCid ?? guid ?? "";
 
-        using HttpClient httpClient = CtripHttp.CreateClient(Timeout);
-        using HttpRequestMessage request = CtripHttp.CreateJsonRequest(
-            CtripHttp.BuildTraceUrl(ApiUrl, guid ?? ""), requestBody, referrer);
-        using HttpResponseMessage response = await httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        string body = await CtripHttp.ReadBodyAsync(response, nameof(CtripHotelRoomClient), $"hotelId={hotelId}", cancellationToken).ConfigureAwait(false);
+        // 启用代理池时，ExecuteAsync 会在失败后自动换节点重试；每次尝试均重新生成 x-traceID。
+        byte[] bodyBytes = await CtripHttp.ExecuteAsync(Timeout, async (client, ct) =>
+        {
+            string url = CtripHttp.BuildTraceUrl(ApiUrl, traceGuid);
+            using HttpRequestMessage request = CtripHttp.CreateJsonRequest(url, requestBody, referrer);
+            using HttpResponseMessage response = await client
+                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct)
+                .ConfigureAwait(false);
+            return await CtripHttp
+                .ReadBytesAsync(response, nameof(CtripHotelRoomClient), $"hotelId={hotelId}", ct)
+                .ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
 
-        using JsonDocument document = JsonDocument.Parse(body);
+        using JsonDocument document = JsonDocument.Parse(bodyBytes);
         return ParseRooms(document.RootElement);
     }
 
-    /// <summary>首次请求前访问一次首页，让携程下发必要的 Cookie。</summary>
-    private static async Task EnsureSessionAsync(CancellationToken cancellationToken)
+    private static bool HasGuidCookie()
     {
-        if (_sessionInitialized) return;
+        try
+        {
+            return !string.IsNullOrWhiteSpace(CtripSession.CookieContainer.GetCookies(CtripSession.CookieUri)["GUID"]?.Value);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>仅在缺少基础 GUID Cookie（或显式强制刷新）时访问一次首页响应头，让携程下发必要 Cookie。</summary>
+    private static async Task EnsureSessionAsync(bool force, CancellationToken cancellationToken)
+    {
+        if (!force && (_sessionInitialized || HasGuidCookie()))
+        {
+            _sessionInitialized = true;
+            return;
+        }
 
         await SessionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_sessionInitialized) return;
+            if (!force && (_sessionInitialized || HasGuidCookie()))
+            {
+                _sessionInitialized = true;
+                return;
+            }
 
-            using HttpClient httpClient = CtripHttp.CreateClient(Timeout);
-            using HttpResponseMessage warmup = await httpClient.GetAsync(CtripHttp.HomeUrl, cancellationToken).ConfigureAwait(false);
-            warmup.EnsureSuccessStatusCode();
+            await CtripHttp.ExecuteAsync(Timeout, async (httpClient, ct) =>
+            {
+                using HttpResponseMessage warmup = await httpClient
+                    .GetAsync(CtripHttp.HomeUrl, HttpCompletionOption.ResponseHeadersRead, ct)
+                    .ConfigureAwait(false);
+                warmup.EnsureSuccessStatusCode();
+                return true;
+            }, cancellationToken).ConfigureAwait(false);
             _sessionInitialized = true;
         }
         finally
@@ -152,13 +251,20 @@ internal static class CtripHotelRoomClient
         }
     }
 
-    private static string BuildRequestBody(string hotelId, DateTime checkIn, DateTime checkOut, string? guid)
+    private static byte[] BuildRequestBody(string hotelId, DateTime checkIn, DateTime checkOut, string? guid, string? overrideCid)
     {
+        if (!long.TryParse(hotelId, NumberStyles.None, CultureInfo.InvariantCulture, out long parsedHotelId) || parsedHotelId <= 0)
+            throw new ArgumentException($"无效的酒店 ID：{hotelId}", nameof(hotelId));
+
+        string cid = !string.IsNullOrWhiteSpace(overrideCid)
+            ? overrideCid
+            : (!string.IsNullOrWhiteSpace(guid) ? guid : Guid.NewGuid().ToString("N"));
+
         var payload = new HotelRoomRequest
         {
             Head = new HotelRoomRequestHead
             {
-                Cid = string.IsNullOrWhiteSpace(guid) ? Guid.NewGuid().ToString("N") : guid,
+                Cid = cid,
                 Cver = "999999",
                 Lang = "01",
                 Sid = "2611971",
@@ -174,16 +280,16 @@ internal static class CtripHotelRoomClient
             },
             Search = new HotelRoomSearch
             {
-                HotelId = long.Parse(hotelId, CultureInfo.InvariantCulture),
+                HotelId = parsedHotelId,
                 CheckIn = checkIn.ToString("yyyyMMdd", CultureInfo.InvariantCulture),
                 CheckOut = checkOut.ToString("yyyyMMdd", CultureInfo.InvariantCulture)
             }
         };
 
-        return JsonSerializer.Serialize(payload, CtripHotelJsonContext.Default.HotelRoomRequest);
+        return JsonSerializer.SerializeToUtf8Bytes(payload, CtripHotelJsonContext.Default.HotelRoomRequest);
     }
 
-    private static List<HotelRoom> ParseRooms(JsonElement root)
+    private static (List<HotelRoom> Rooms, bool HasHotelData) ParseRooms(JsonElement root)
     {
         EnsureSuccessfulStatus(root);
 
@@ -193,11 +299,13 @@ internal static class CtripHotelRoomClient
         Dictionary<string, IReadOnlyList<string>> picturesByRoomId = ReadPhysicalRoomPictures(data);
         var result = new List<HotelRoom>();
 
+        bool hasSaleRooms = false;
         if (!JsonHelpers.TryGet(data, "saleRoomMap", out JsonElement saleRooms) || saleRooms.ValueKind != JsonValueKind.Object)
-            return result;
+            return (result, picturesByRoomId.Count > 0);
 
         foreach (JsonProperty item in saleRooms.EnumerateObject())
         {
+            hasSaleRooms = true;
             JsonElement room = item.Value;
             if (JsonHelpers.TryGet(room, "bookingStatusInfo", out JsonElement booking) &&
                 JsonHelpers.TryGet(booking, "isBooking", out JsonElement canBook) &&
@@ -223,7 +331,7 @@ internal static class CtripHotelRoomClient
                 imageUrls));
         }
 
-        return result;
+        return (result, hasSaleRooms || picturesByRoomId.Count > 0);
     }
 
     private static void EnsureSuccessfulStatus(JsonElement root)
@@ -363,20 +471,9 @@ internal static class CtripHotelRoomClient
         {
             string title = JsonHelpers.GetValue(tag, "tagTitle");
             string description = JsonHelpers.GetValue(tag, "tagDesc");
-            string searchableText = title + description;
 
-            if (!searchableText.Contains("入住", StringComparison.Ordinal) &&
-                !searchableText.Contains("早餐", StringComparison.Ordinal) &&
-                !searchableText.Contains("取消", StringComparison.Ordinal) &&
-                !searchableText.Contains("赠", StringComparison.Ordinal) &&
-                !searchableText.Contains("安检", StringComparison.Ordinal) &&
-                !searchableText.Contains("粥", StringComparison.Ordinal) &&
-                !searchableText.Contains("担保", StringComparison.Ordinal) &&
-                !searchableText.Contains("押金", StringComparison.Ordinal) &&
-                !searchableText.Contains("预付", StringComparison.Ordinal) &&
-                !searchableText.Contains("等待确认", StringComparison.Ordinal) &&
-                !searchableText.Contains("代理", StringComparison.Ordinal) &&
-                !searchableText.Contains("特惠", StringComparison.Ordinal))
+            if (!title.AsSpan().ContainsAny(PolicyKeywords) &&
+                !description.AsSpan().ContainsAny(PolicyKeywords))
                 continue;
 
             AddDetail(details, string.IsNullOrWhiteSpace(description) ? title : $"{title}：{description}");
@@ -404,23 +501,23 @@ internal sealed class HotelRoomRequest
 internal sealed class HotelRoomRequestHead
 {
     [JsonPropertyName("cid")] public string Cid { get; init; } = "";
-    [JsonPropertyName("ctok")] public string Ctok { get; init; } = "";
+    [JsonPropertyName("ctok"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public string? Ctok { get; init; }
     [JsonPropertyName("cver")] public string Cver { get; init; } = "";
     [JsonPropertyName("lang")] public string Lang { get; init; } = "";
     [JsonPropertyName("sid")] public string Sid { get; init; } = "";
     [JsonPropertyName("syscode")] public string Syscode { get; init; } = "";
-    [JsonPropertyName("auth")] public string Auth { get; init; } = "";
-    [JsonPropertyName("xsid")] public string Xsid { get; init; } = "";
+    [JsonPropertyName("auth"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public string? Auth { get; init; }
+    [JsonPropertyName("xsid"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public string? Xsid { get; init; }
     [JsonPropertyName("extension")] public string[] Extension { get; init; } = Array.Empty<string>();
     [JsonPropertyName("platform")] public string Platform { get; init; } = "";
     [JsonPropertyName("aid")] public string Aid { get; init; } = "";
-    [JsonPropertyName("ouid")] public string Ouid { get; init; } = "";
+    [JsonPropertyName("ouid"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public string? Ouid { get; init; }
     [JsonPropertyName("locale")] public string Locale { get; init; } = "";
-    [JsonPropertyName("pageId")] public string PageId { get; init; } = "";
+    [JsonPropertyName("pageId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public string? PageId { get; init; }
     [JsonPropertyName("currency")] public string Currency { get; init; } = "";
-    [JsonPropertyName("vid")] public string Vid { get; init; } = "";
+    [JsonPropertyName("vid"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public string? Vid { get; init; }
     [JsonPropertyName("timezone")] public string Timezone { get; init; } = "";
-    [JsonPropertyName("isSSR")] public bool IsSsr { get; init; }
+    [JsonPropertyName("isSSR"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool IsSsr { get; init; }
     [JsonPropertyName("guid")] public string Guid { get; init; } = "";
     [JsonPropertyName("group")] public string Group { get; init; } = "";
     [JsonPropertyName("bu")] public string Bu { get; init; } = "";

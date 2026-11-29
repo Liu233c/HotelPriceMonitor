@@ -13,7 +13,7 @@ internal static class CtripHotelSearchClient
     private const string SearchUrl =
         "https://m.ctrip.com/restapi/h5api/globalsearch/search?action=online&source=globalonline&keyword=";
 
-    private static readonly HttpClient HttpClient = CtripHttp.CreateClient(TimeSpan.FromSeconds(15));
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(15);
 
     public static async Task<IReadOnlyList<HotelSuggestion>> SearchAsync(
         string keyword, int maxResults, CancellationToken cancellationToken = default)
@@ -22,17 +22,33 @@ internal static class CtripHotelSearchClient
         if (trimmed.Length == 0) return Array.Empty<HotelSuggestion>();
 
         string url = SearchUrl + Uri.EscapeDataString(trimmed);
-        using var request = new HttpRequestMessage(HttpMethod.Get, url);
-        request.Headers.Referrer = new Uri(CtripHttp.HomeUrl);
 
-        using HttpResponseMessage response = await HttpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode) return Array.Empty<HotelSuggestion>();
+        byte[] body;
+        try
+        {
+            body = await CtripHttp.ExecuteAsync(Timeout, async (client, ct) =>
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, url);
+                request.Headers.Referrer = new Uri(CtripHttp.HomeUrl);
 
-        string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                using HttpResponseMessage response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+                // 非 2xx 时抛出以便代理池标记异常节点并切换重试。
+                response.EnsureSuccessStatusCode();
+
+                return await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // 搜索是辅助功能：代理全部失败时安静返回空结果，由调用方提示。
+            return Array.Empty<HotelSuggestion>();
+        }
+
+        if (body.Length == 0) return Array.Empty<HotelSuggestion>();
         return Parse(body, maxResults);
     }
 
-    private static List<HotelSuggestion> Parse(string body, int maxResults)
+    private static List<HotelSuggestion> Parse(byte[] body, int maxResults)
     {
         var results = new List<HotelSuggestion>();
         try

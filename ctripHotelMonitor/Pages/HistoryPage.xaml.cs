@@ -19,6 +19,8 @@ public sealed partial class HistoryPage : Page, ILocalizedPage
 
     private static HistoryPage? _current;
     private bool _clearDialogOpen;
+    private bool _initialized;
+    private bool _animateInitialRows = true;
 
     public HistoryPage()
     {
@@ -26,7 +28,9 @@ public sealed partial class HistoryPage : Page, ILocalizedPage
         ApplyLanguage();
 
         _current = this;
+        _initialized = true;
         LoadRecords();
+        ActualThemeChanged += (_, _) => LoadRecords();
     }
 
     private void LoadRecords()
@@ -41,30 +45,66 @@ public sealed partial class HistoryPage : Page, ILocalizedPage
             double dropPercent = drop.OldPrice > 0 ? dropAmount / drop.OldPrice * 100 : 0;
             string hotel = drop.HotelName.Length > 0 ? drop.HotelName : drop.HotelId;
             string recordedAt = drop.Timestamp.ToLocalTime().ToString("MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+            string stay = FormatStay(drop.CheckIn, drop.CheckOut);
 
             Records.Add(new HistoryRecord
             {
                 HotelName = hotel,
-                Subtitle = $"{drop.RoomName} · {recordedAt}",
+                Subtitle = stay.Length > 0
+                    ? $"{drop.RoomName} · {stay} · {recordedAt}"
+                    : $"{drop.RoomName} · {recordedAt}",
                 OldPrice = $"¥{drop.OldPrice:0.##}",
                 NewPrice = $"¥{drop.NewPrice:0.##}",
                 Drop = $"-¥{dropAmount:0.##}",
-                DropPercent = $"↓ {dropPercent:0.#}%",
+                DropPercent = $"{dropPercent:0.#}%",
                 Status = AppLanguage.Get(drop.Pushed ? "History.StatusPushed" : "History.StatusNotPushed"),
                 StatusBackground = ThemeBrush(drop.Pushed ? "AccentFillColorSecondaryBrush" : "ControlFillColorDefaultBrush"),
                 StatusForeground = ThemeBrush(drop.Pushed ? "TextOnAccentFillColorPrimaryBrush" : "TextFillColorPrimaryBrush")
             });
         }
 
-        ClearButton.IsEnabled = Records.Count > 0;
-        EmptyText.Visibility = Records.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        HistoryList.Visibility = Records.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        bool hasRecords = Records.Count > 0;
+        ClearButton.IsEnabled = hasRecords;
+        TableHeader.Visibility = hasRecords ? Visibility.Visible : Visibility.Collapsed;
+        EmptyStatePanel.Visibility = hasRecords ? Visibility.Collapsed : Visibility.Visible;
+        HistoryList.Visibility = hasRecords ? Visibility.Visible : Visibility.Collapsed;
+        if (!hasRecords && IsLoaded)
+            UiHelpers.PlaySubtleFadeUp(EmptyStatePanel, 12f, 240);
     }
 
-    private static Brush ThemeBrush(string key) =>
-        Application.Current.Resources.TryGetValue(key, out object? value) && value is Brush brush
-            ? brush
-            : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+    private void HistoryRootGrid_Loaded(object sender, RoutedEventArgs e)
+    {
+        // 与设置页/推送页/账号管理页一致：跳过顶部标题栏，让内容卡片纯纵向延迟上浮入场。
+        UiHelpers.PlayStaggeredVerticalEntrance(HistoryRootGrid, skipCount: 1);
+
+        // 首屏可见行错峰动画触发完毕后关闭标志，避免后续上下滚动复用行时重播入场动画。
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+            () => _animateInitialRows = false);
+    }
+
+    private void HistoryList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        if (!_animateInitialRows || args.InRecycleQueue || args.Phase != 0) return;
+        if (args.ItemIndex < 0 || args.ItemIndex >= 12) return;
+
+        UiHelpers.PlayStaggeredItemEntrance(args.ItemContainer, args.ItemIndex);
+    }
+
+    /// <summary>把降价的入住/退房日期格式化成副标题里的文本。</summary>
+    private static string FormatStay(string checkIn, string checkOut)
+    {
+        if (checkIn.Length == 0 || checkOut.Length == 0) return "";
+
+        return AppLanguage.Format("Price.StayRange", ShortDate(checkIn), ShortDate(checkOut));
+    }
+
+    private static string ShortDate(string value) =>
+        DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime date)
+            ? date.ToString("MM-dd", CultureInfo.CurrentCulture)
+            : value;
+
+    private Brush ThemeBrush(string key) =>
+        UiHelpers.GetThemeBrush(this, key) ?? new SolidColorBrush(Microsoft.UI.Colors.Transparent);
 
     /// <summary>清空历史后刷新列表（由设置页调用）。</summary>
     public static void RefreshFromStore() => _current?.LoadRecords();
@@ -79,6 +119,9 @@ public sealed partial class HistoryPage : Page, ILocalizedPage
         DropHeader.Text = AppLanguage.Get("HistoryDrop.Header");
         StatusHeader.Text = AppLanguage.Get("HistoryStatus.Header");
         EmptyText.Text = AppLanguage.Get("History.EmptyDrops");
+
+        if (_initialized)
+            LoadRecords();
     }
 
     private async void ClearButton_Click(object sender, RoutedEventArgs e)
@@ -98,7 +141,7 @@ public sealed partial class HistoryPage : Page, ILocalizedPage
                 DefaultButton = ContentDialogButton.Close
             };
 
-            if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+            if (await UiHelpers.ShowAnimatedDialogAsync(dialog) == ContentDialogResult.Primary)
             {
                 PriceDropStore.Clear();
                 LoadRecords();

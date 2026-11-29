@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppNotifications;
 using Microsoft.Windows.AppNotifications.Builder;
 using ctripHotelMonitor.Core;
@@ -15,6 +16,9 @@ internal static class AppToast
 {
     /// <summary>通知场景标记，用于在点击时把通知分发到对应处理逻辑。</summary>
     public const int ScenarioId = 1;
+
+    /// <summary>登录态过期提醒场景：点击通知或按钮后唤起主窗口并直达账号管理页。</summary>
+    public const int SessionExpiredScenarioId = 2;
 
     public const string ScenarioTag = "scenarioId";
 
@@ -49,7 +53,41 @@ internal static class AppToast
         }
     }
 
+    /// <summary>发送登录态过期提醒通知，带“前往登录”操作按钮。</summary>
+    public static bool SendSessionExpiredToast(string title, string message)
+    {
+        try
+        {
+            var builder = new AppNotificationBuilder()
+                .AddArgument("action", "OpenAccount")
+                .AddArgument(ScenarioTag, SessionExpiredScenarioId.ToString())
+                .AddText(title)
+                .AddText(message)
+                .AddButton(new AppNotificationButton(AppLanguage.Get("Push.SessionExpiredAction"))
+                    .AddArgument("action", "OpenAccount")
+                    .AddArgument(ScenarioTag, SessionExpiredScenarioId.ToString()));
+
+            if (!string.IsNullOrEmpty(AppSettings.AlertSoundPath))
+                builder.MuteAudio();
+
+            AppNotification notification = builder.BuildNotification();
+            AppNotificationManager.Default.Show(notification);
+            return notification.Id != 0;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
     public static void NotificationReceived(AppNotificationActivatedEventArgs args) => App.ToForeground();
+
+    public static void SessionExpiredNotificationReceived(AppNotificationActivatedEventArgs args)
+    {
+        App.ToForeground();
+        if (App.MainWindowInstance is MainWindow mainWindow)
+            mainWindow.DispatcherQueue.TryEnqueue(mainWindow.NavigateToAccount);
+    }
 
     private static Uri? RoomImageUri(string? roomImageUrl)
     {
@@ -75,12 +113,14 @@ public sealed class NotificationManager
     private readonly Dictionary<int, Action<AppNotificationActivatedEventArgs>> _notificationHandlers;
 
     private bool _isRegistered;
+    private bool _handlerAttached;
 
     public NotificationManager()
     {
         _notificationHandlers = new Dictionary<int, Action<AppNotificationActivatedEventArgs>>
         {
-            [AppToast.ScenarioId] = AppToast.NotificationReceived
+            [AppToast.ScenarioId] = AppToast.NotificationReceived,
+            [AppToast.SessionExpiredScenarioId] = AppToast.SessionExpiredNotificationReceived
         };
     }
 
@@ -102,8 +142,12 @@ public sealed class NotificationManager
         {
             AppNotificationManager notificationManager = AppNotificationManager.Default;
 
-            // 必须在 Register() 之前挂接事件，否则通知点击会另起一个进程。
-            notificationManager.NotificationInvoked += OnNotificationInvoked;
+            // 必须在 Register() 之前挂接事件，否则通知点击会另起一个进程；只挂接一次，避免失败重试后重复订阅。
+            if (!_handlerAttached)
+            {
+                notificationManager.NotificationInvoked += OnNotificationInvoked;
+                _handlerAttached = true;
+            }
             notificationManager.Register();
 
             _isRegistered = true;

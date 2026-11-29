@@ -1,9 +1,12 @@
 using ctripHotelMonitor.Ctrip;
 using ctripHotelMonitor.Core;
 using ctripHotelMonitor.Push;
-using DevWinUI;
+using ctripHotelMonitor.Controls;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
@@ -11,17 +14,22 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
+using System.IO;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using Windows.System;
 
 namespace ctripHotelMonitor.Pages;
 
 public sealed partial class PriceMonitorPage : Page, ILocalizedPage
 {
     private CancellationTokenSource? _queryCancellation;
+    private CancellationTokenSource? _roomImageLoadCts;
     private int _queryVersion;
     private List<HotelRoom> _rooms = new();
     private List<RoomGroupItem> _groupItems = new();
@@ -31,35 +39,71 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
     private string? _statusDetail;
     private bool _profileInitialized;
     private bool _twoColumns;
-    private bool _narrowScrollMode;
-    private bool _insetUpdateQueued;
-    private Brush? _narrowAcrylicBrush;
-    private readonly ThemeShadow _queryCardShadow = new();
+    private bool? _narrowForm;
+    private float _queryFadeEnd = 44f;
+    private bool _queryScrollAnimationsAttached;
     private UIElement? _displayedPanel;
+    private int _panelTransitionVersion;
+    private bool _clippingLeftPanel;
     private string _displayedName = "";
     private string _displayedAvatar = "";
     private string _displayedLevel = "";
     private string _profileStateKey = "Account.NotSignedIn";
+    private enum HotelSearchDropdownMode
+    {
+        Prompt,
+        Recent,
+        Searching,
+        Results,
+        Empty
+    }
+
+    private const double SearchDropdownStatusHeight = 54;
+    private const double SearchDropdownRecentHeaderHeight = 32;
+    private const double SearchDropdownRowHeight = 42;
+    private const double SearchDropdownListChromeHeight = 12;
+    private const double SearchDropdownMaxHeight = 308;
+
     private int _searchVersion;
+    private int _searchPopupVersion;
     private CancellationTokenSource? _hotelSearchCts;
     private bool _isComposingSearch;
+    private bool _suppressSearchTextChange;
+    private long _suppressFocusReopenUntilTick;
+    private bool _pointerOverSearchDropdown;
+    private bool _searchDropdownOpen;
+    private HotelSearchDropdownMode _searchDropdownMode = HotelSearchDropdownMode.Prompt;
+    private string _lastSearchedKeyword = "";
+    private string _recentListSignature = "";
+    private readonly List<HotelSuggestion> _currentSearchResults = new();
+    private double _dropdownAnimStartHeight = SearchDropdownStatusHeight;
+    private double _dropdownAnimTargetHeight = SearchDropdownStatusHeight;
+    private long _dropdownAnimStartTick;
+    private bool _dropdownHeightAnimating;
     private Microsoft.UI.Xaml.Controls.TextBox? _hotelSearchTextBox;
-    private readonly Dictionary<string, HotelSuggestion> _hotelSuggestions = new();
     private string _selectedHotelId = "";
     private string _selectedHotelName = "";
+    private string _queriedHotelId = "";
+    private DateTime _queriedCheckIn;
+    private DateTime _queriedCheckOut;
 
     private readonly DispatcherTimer _refreshTimer = new() { Interval = TimeSpan.FromSeconds(1) };
-    private readonly Dictionary<string, TextBlock> _priceBlocks = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (TextBlock Subtitle, TextBlock Price, Border Badge, TextBlock BadgeText)> _watchedRowVisuals = new(StringComparer.Ordinal);
+    private CancellationTokenSource? _monitorRefreshCts;
     private DateTimeOffset _nextRefreshAt;
     private bool _monitoring;
     private bool _refreshing;
+    private bool _countdownHovered;
     private bool _fetchingRooms;
     private bool _settingsLoaded;
     private bool _watchedRoomsRestored;
     private DateTime _lastWidgetStateStamp;
-    private readonly DispatcherTimer _widgetSyncTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private FileSystemWatcher? _widgetStateWatcher;
     private bool _updatingExpectedPrice;
     private int _expectedPriceAlertVersion;
+    private bool _suppressDateAutoFetch;
+    private bool _pointerOverExpectedPriceBox;
+    private bool _pointerOverIntervalBox;
 
     /// <summary>当前实例（导航缓存复用），供托盘菜单读取监控状态、切换开关。</summary>
     public static PriceMonitorPage? CurrentInstance { get; private set; }
@@ -79,26 +123,48 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         ViewSelector.SelectionChanged += ViewSelector_SelectionChanged;
 
         DateTime today = DateTime.Today;
-        _profileStateKey = CtripSession.IsSignedIn ? "Account.ProfileLoading" : "Account.NotSignedIn";
-        CheckInPicker.MinDate = new DateTimeOffset(today);
-        CheckOutPicker.MinDate = new DateTimeOffset(today.AddDays(1));
+        _displayedAccountId = CtripSession.ActiveAccountId;
+        SavedAccountInfo? initialActive = CtripSession.GetActiveAccount();
+        if (CtripSession.IsSignedIn && initialActive is not null && initialActive.Nickname.Length > 0)
+        {
+            _displayedName = initialActive.Nickname;
+            _displayedLevel = initialActive.Level;
+            _displayedAvatar = initialActive.AvatarUrl;
+            _appliedAvatar = initialActive.AvatarUrl;
+            _profileStateKey = "Account.RestoredCookies";
+            if (_displayedAvatar.Length > 0)
+                UiHelpers.SetProfilePicture(AccountAvatar, _displayedAvatar);
+        }
+        else
+        {
+            _profileStateKey = CtripSession.IsSignedIn ? "Account.ProfileLoading" : "Account.NotSignedIn";
+        }
+        _suppressDateAutoFetch = true;
+        try
+        {
+            CheckInPicker.MinDate = new DateTimeOffset(today);
+            CheckOutPicker.MinDate = new DateTimeOffset(today.AddDays(1));
+            CheckInPicker.Date = new DateTimeOffset(today);
+            CheckOutPicker.Date = new DateTimeOffset(today.AddDays(1));
+        }
+        finally
+        {
+            _suppressDateAutoFetch = false;
+        }
 
         // 登录 / 退出登录后自动刷新本页账号信息（本页可能处于缓存中、不在当前导航页）。
         CtripSession.SessionChanged += (_, _) => DispatcherQueue.TryEnqueue(RefreshAccountProfile);
         CtripSession.SessionCleared += (_, _) => DispatcherQueue.TryEnqueue(ResetAccountProfile);
 
-        QueryCard.Shadow = _queryCardShadow;
-        QueryCard.Translation = new Vector3(0, 0, 20);
-
         Loaded += PriceMonitorPage_Loaded;
         PageRoot.SizeChanged += (_, _) => { ApplyResponsiveLayout(); QueueOverlayLayout(); };
-        RoomScrollViewer.ViewChanged += (_, _) => UpdateRoomScrollVisuals();
-        RoomScrollViewer.SizeChanged += (_, _) => UpdateRoomScrollClip();
+        RoomScrollViewer.ViewChanged += (_, _) => UpdateQueryCardHitTest();
+        RoomScrollViewer.Loaded += (_, _) => SetupQueryCardScrollAnimations(forceRebind: true);
         RoomScrollHost.SizeChanged += (_, _) => QueueOverlayLayout();
         RoomEmptyState.SizeChanged += (_, _) => QueueOverlayLayout();
         RoomLoadingState.SizeChanged += (_, _) => QueueOverlayLayout();
-        QueryCard.SizeChanged += (_, _) => { UpdateNarrowScrollInset(); UpdateRoomScrollClip(); QueueOverlayLayout(); };
-        StatusText.SizeChanged += (_, _) => { UpdateNarrowScrollInset(); UpdateRoomScrollClip(); };
+        QueryHeaderHost.SizeChanged += (_, _) => { UpdateQueryScrollInset(); QueueOverlayLayout(); };
+        QueryCard.SizeChanged += (_, _) => UpdateQueryScrollInset();
         ApplyResponsiveLayout();
         ApplyLanguage();
 
@@ -107,8 +173,26 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         _settingsLoaded = true;
 
         _refreshTimer.Tick += RefreshTimer_Tick;
-        _widgetSyncTimer.Tick += (_, _) => SyncMonitoringFromWidget();
-        _widgetSyncTimer.Start();
+        ActualThemeChanged += (_, _) =>
+        {
+            RefreshAllWatchedRoomVisuals();
+            HotelSearchDropdownCard.RequestedTheme = ActualTheme;
+            RefreshRecentSearchList(force: true);
+        };
+        Unloaded += (_, _) => CloseHotelSearchDropdown(immediate: true);
+
+        // 防止点击监控页/ScrollViewer/卡片空白处时焦点被重定向到首个输入框（ExpectedPriceBox 弹出上下调节浮层或 IntervalBox 弹提示）。
+        ExpectedPriceBox.PointerEntered += (_, _) => _pointerOverExpectedPriceBox = true;
+        ExpectedPriceBox.PointerExited += (_, _) => _pointerOverExpectedPriceBox = false;
+        ExpectedPriceBox.PointerCanceled += (_, _) => _pointerOverExpectedPriceBox = false;
+        ExpectedPriceBox.PointerCaptureLost += (_, _) => _pointerOverExpectedPriceBox = false;
+        ExpectedPriceBox.GettingFocus += ExpectedPriceBox_GettingFocus;
+
+        IntervalBox.PointerEntered += (_, _) => _pointerOverIntervalBox = true;
+        IntervalBox.PointerExited += (_, _) => _pointerOverIntervalBox = false;
+        IntervalBox.PointerCanceled += (_, _) => _pointerOverIntervalBox = false;
+        IntervalBox.PointerCaptureLost += (_, _) => _pointerOverIntervalBox = false;
+        IntervalBox.GettingFocus += IntervalBox_GettingFocus;
 
         UpdateFetchButtonState();
         UpdateMonitorToggleState();
@@ -118,11 +202,28 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
     /// <summary>启动时从本地文件恢复已添加的房型。</summary>
     private void RestoreWatchedRooms()
     {
+        DateTime today = DateTime.Today;
+        DateTime checkIn = CheckInPicker.Date?.Date ?? today;
+        DateTime checkOut = CheckOutPicker.Date?.Date ?? checkIn.AddDays(1);
+        if (checkOut <= checkIn) checkOut = checkIn.AddDays(1);
+
+        bool changed = false;
         foreach (WatchedRoomRecord record in WatchedRoomStore.Rooms)
         {
+            // 旧记录没有日期：先按当前选择补上，并同步升级唯一键。
+            if (record.CheckIn.Length == 0 || record.CheckOut.Length == 0)
+            {
+                record.CheckIn = checkIn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                record.CheckOut = checkOut.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                record.Key = WatchedRoomStore.RoomKey(record);
+                changed = true;
+            }
+
             _watchedRoomKeys.Add(record.Key);
             WatchedRoomsList.Items.Add(CreateWatchedRoomItem(record));
         }
+
+        if (changed) WatchedRoomStore.Save();
 
         WatchListEmptyText.Visibility = WatchedRoomsList.Items.Count == 0
             ? Visibility.Visible
@@ -139,6 +240,26 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
     private void ApplyResponsiveLayout()
     {
         bool narrow = PageRoot.ActualWidth < 1000;
+        bool animateFormReflow = _narrowForm.HasValue &&
+                                 _narrowForm.Value != narrow &&
+                                 FormGrid.IsLoaded &&
+                                 QueryCard.ActualWidth > 0;
+        _narrowForm = narrow;
+
+        // 单双行切换前记录旧坐标（FLIP 第一步），切换完成后直接用原生 Composition Translation 过渡，无首帧闪烁且不拖慢普通缩放。
+        Windows.Foundation.Point oldCheckIn = default;
+        Windows.Foundation.Point oldCheckOut = default;
+        Windows.Foundation.Point oldActions = default;
+        Windows.Foundation.Point oldStatus = default;
+        double oldInset = RoomCardsHost.Margin.Top;
+        if (animateFormReflow)
+        {
+            oldCheckIn = GetRelativeOrigin(CheckInPanel, FormGrid);
+            oldCheckOut = GetRelativeOrigin(CheckOutPanel, FormGrid);
+            oldActions = GetRelativeOrigin(ActionGroup, FormGrid);
+            oldStatus = GetRelativeOrigin(StatusText, QueryHeaderHost);
+        }
+
         PageRoot.Padding = new Thickness(36);
 
         // 列间距统一用 8px（与“搜索框 ↔ ID”一致），需要更大分隔的地方用 Margin 补出来，
@@ -167,55 +288,53 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
 
         // 左列：房型列表 + 图表；右列：监控设置卡片。
         MonitorSettingsColumn.Width = new GridLength(narrow ? 280 : 320);
-        SetPosition(WatchListCard, column: 0, columnSpan: 1, row: 0);
-        SetPosition(MonitorPreview, column: 0, columnSpan: 1, row: 1);
-        SetPosition(MonitorSettingsPanel, column: 1, columnSpan: 1, row: 0);
-        Grid.SetRowSpan(MonitorSettingsPanel, 2);
+        SetPosition(MonitorLeftClipHost, column: 0, columnSpan: 1, row: 0);
+        SetPosition(MonitorSettingsScroll, column: 1, columnSpan: 1, row: 0);
         // 卡片列数与“表单是否堆叠”分开判断：窗口不够宽但卡片区够宽时仍然显示两列。
         // 每列至少约 375 DIP 才排两列，否则一列。
         double available = Math.Max(0, PageRoot.ActualWidth - 72);
         bool twoColumns = available >= 760;
-        CardsRightColumn.Width = twoColumns ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
-
-        // 单列时右列宽度为 0，但 Grid 的列间距仍会占 16px，导致卡片右边缘比上方搜索框短一截。
-        RoomCardsHost.ColumnSpacing = twoColumns ? 16 : 0;
-        RoomCardsRight.Visibility = twoColumns ? Visibility.Visible : Visibility.Collapsed;
-
-        ApplyNarrowScrollMode(narrow);
-
-        if (twoColumns == _twoColumns) return;
-
         _twoColumns = twoColumns;
-        DistributeCards();
-    }
+        RoomCardsHost.Columns = twoColumns ? 2 : 1;
 
-    private void ApplyNarrowScrollMode(bool narrow)
-    {
-        _narrowScrollMode = narrow;
-        RoomScrollViewer.VerticalScrollBarVisibility = narrow ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Auto;
-
-        if (narrow)
+        if (animateFormReflow)
         {
-            // 窄窗：房型列表铺满整个面板，滚动时从查询卡片下方穿过。
-            Grid.SetRow(RoomScrollHost, 0);
-            Grid.SetRowSpan(RoomScrollHost, 3);
-            _narrowAcrylicBrush ??= CreateNarrowAcrylicBrush();
-            QueryCard.Background = _narrowAcrylicBrush ?? QueryCard.Background;
-            UpdateNarrowScrollInset();
-            UpdateRoomScrollClip();
+            QueryHeaderHost.UpdateLayout();
+            UpdateQueryScrollInset();
+
+            PlayFormReflowFrom(CheckInPanel, FormGrid, oldCheckIn);
+            PlayFormReflowFrom(CheckOutPanel, FormGrid, oldCheckOut);
+            PlayFormReflowFrom(ActionGroup, FormGrid, oldActions);
+            if (StatusText.Visibility == Visibility.Visible)
+                PlayFormReflowFrom(StatusText, QueryHeaderHost, oldStatus);
+
+            float deltaInset = (float)(oldInset - RoomCardsHost.Margin.Top);
+            if (MathF.Abs(deltaInset) >= 1f)
+                UiHelpers.PlayTranslationFromOffset(RoomCardsHost, new Vector3(0f, deltaInset, 0f));
         }
         else
         {
-            Grid.SetRow(RoomScrollHost, 2);
-            Grid.SetRowSpan(RoomScrollHost, 1);
-            QueryCard.Background = GetThemeBrush("CardBackgroundFillColorDefaultBrush") ?? QueryCard.Background;
-            RoomScrollViewer.Clip = null;
-            RoomScrollHost.Clip = null;
-            RoomScrollHost.Margin = new Thickness(0);
-            RoomCardsHost.Margin = new Thickness(0);
-            StatusText.Margin = new Thickness(0);
-            StatusText.Opacity = 1;
+            UpdateQueryScrollInset();
         }
+    }
+
+    private static Windows.Foundation.Point GetRelativeOrigin(UIElement element, UIElement container)
+    {
+        try
+        {
+            return element.TransformToVisual(container).TransformPoint(new Windows.Foundation.Point(0, 0));
+        }
+        catch (Exception)
+        {
+            return new Windows.Foundation.Point(0, 0);
+        }
+    }
+
+    private static void PlayFormReflowFrom(UIElement element, UIElement container, Windows.Foundation.Point oldPos)
+    {
+        Windows.Foundation.Point newPos = GetRelativeOrigin(element, container);
+        var delta = new Vector3((float)(oldPos.X - newPos.X), (float)(oldPos.Y - newPos.Y), 0f);
+        UiHelpers.PlayTranslationFromOffset(element, delta);
     }
 
     private void QueueOverlayLayout()
@@ -228,18 +347,7 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
     /// </summary>
     private void UpdateOverlayLayout()
     {
-        double cardBottom = 0;
-        try
-        {
-            cardBottom = QueryCard.TransformToVisual(RoomScrollHost)
-                .TransformPoint(new Windows.Foundation.Point(0, QueryCard.ActualHeight)).Y;
-        }
-        catch (Exception)
-        {
-            cardBottom = 0;
-        }
-
-        cardBottom = Math.Max(0, cardBottom);
+        double cardBottom = Math.Max(0, QueryCard.ActualHeight);
         double available = Math.Max(0, RoomScrollHost.ActualHeight - cardBottom);
         PositionOverlay(RoomEmptyState, cardBottom, available);
         PositionOverlay(RoomLoadingState, cardBottom, available);
@@ -256,174 +364,137 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         element.Opacity = Math.Clamp(slack / 80.0, 0, 1);
     }
 
-    private void UpdateNarrowScrollInset()
+    /// <summary>
+    /// 按顶部查询区实际高度为房型列表留出初始上边距，并将渐隐区间严格收束在查询卡片与房型卡片之间的间隙内，
+    /// 确保房型卡片上滚接触查询卡片底边前，查询卡片就已完全淡出，避免宽/窄窗下出现任何画面叠加。
+    /// </summary>
+    private void UpdateQueryScrollInset()
     {
-        if (!_narrowScrollMode)
-        {
-            RoomCardsHost.Margin = new Thickness(0);
-            return;
-        }
+        double headerHeight = QueryHeaderHost.ActualHeight;
+        double cardHeight = QueryCard.ActualHeight;
+        if (headerHeight <= 0 || cardHeight <= 0) return;
 
-        double inset = QueryCard.ActualHeight + StatusText.ActualHeight + 14;
-        if (inset <= 0)
-        {
-            if (_insetUpdateQueued) return;
-            _insetUpdateQueued = true;
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                _insetUpdateQueued = false;
-                UpdateNarrowScrollInset();
-            });
-            return;
-        }
+        double inset = headerHeight + 16;
+        if (Math.Abs(RoomCardsHost.Margin.Top - inset) > 0.5)
+            RoomCardsHost.Margin = new Thickness(0, inset, 0, 0);
 
-        // 让滚动区域的顶边和查询卡片顶边对齐，避免卡片内容从卡片上方露出。
-        try
-        {
-            double currentShift = RoomScrollHost.Margin.Top;
-            double hostTop = RoomScrollHost.TransformToVisual(FindRoomsPanel)
-                .TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
-            double cardTop = QueryCard.TransformToVisual(FindRoomsPanel)
-                .TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
-            double desiredShift = Math.Max(0, cardTop - (hostTop - currentShift)) + 14;
-            if (Math.Abs(currentShift - desiredShift) > 0.5)
-                RoomScrollHost.Margin = new Thickness(0, desiredShift, 0, 0);
-        }
-        catch (Exception)
-        {
-        }
+        // 查询卡片底边到首张房型卡片顶边的可用间距（含状态行与上下留白）：
+        // 在房型卡片真正贴近查询卡片底边前完成 1 -> 0 淡出，避免任何重叠。
+        double gap = Math.Max(16, inset - cardHeight);
+        float nextFadeEnd = Math.Clamp((float)(gap - 2), 14f, 56f);
+        bool rangeChanged = Math.Abs(nextFadeEnd - _queryFadeEnd) > 0.5f;
+        _queryFadeEnd = nextFadeEnd;
 
-        RoomCardsHost.Margin = new Thickness(0, inset, 0, 0);
+        Visual queryVisual = ElementCompositionPreview.GetElementVisual(QueryCard);
+        queryVisual.CenterPoint = new Vector3((float)(QueryCard.ActualWidth / 2.0), 0f, 0f);
 
-        try
-        {
-            double cardLeft = RoomCardsHost.TransformToVisual(FindRoomsPanel)
-                .TransformPoint(new Windows.Foundation.Point(0, 0)).X;
-            double textLeft = StatusText.TransformToVisual(FindRoomsPanel)
-                .TransformPoint(new Windows.Foundation.Point(0, 0)).X;
-            double offset = cardLeft - textLeft;
-            if (Math.Abs(StatusText.Margin.Left - offset) > 0.5 ||
-                Math.Abs(StatusText.Margin.Top + 4) > 0.5)
-                StatusText.Margin = new Thickness(offset, -4, 0, 0);
-        }
-        catch (Exception)
-        {
-        }
+        if (rangeChanged || !_queryScrollAnimationsAttached)
+            SetupQueryCardScrollAnimations(forceRebind: true);
 
-        UpdateRoomScrollClip();
-        UpdateRoomScrollVisuals();
+        UpdateQueryCardHitTest();
     }
 
-    private void UpdateRoomScrollVisuals()
+    /// <summary>
+    /// 使用 WinUI 3 原生 ScrollViewerManipulationPropertySet + Composition ExpressionAnimation：
+    /// 当下方房型卡片向上滚动靠近顶部时，查询卡片在接触前平滑渐隐并轻微上浮收隐，房型卡片自然置顶；向下滚回时平滑复原。
+    /// </summary>
+    private void SetupQueryCardScrollAnimations(bool forceRebind)
     {
-        if (!_narrowScrollMode)
-        {
-            StatusText.Opacity = 1;
-            return;
-        }
+        if (!forceRebind && _queryScrollAnimationsAttached) return;
+        if (!RoomScrollViewer.IsLoaded) return;
 
-        UpdateRoomScrollClip();
+        CompositionPropertySet scroller = ElementCompositionPreview.GetScrollViewerManipulationPropertySet(RoomScrollViewer);
+        Visual queryVisual = ElementCompositionPreview.GetElementVisual(QueryCard);
+        Visual statusVisual = ElementCompositionPreview.GetElementVisual(StatusText);
+        Compositor compositor = queryVisual.Compositor;
 
-        double offset = RoomScrollViewer.VerticalOffset;
+        ElementCompositionPreview.SetIsTranslationEnabled(QueryCard, true);
+        queryVisual.CenterPoint = new Vector3((float)(QueryCard.ActualWidth / 2.0), 0f, 0f);
 
-        bool touching = false;
-        try
-        {
-            double cardTop = RoomCardsHost.TransformToVisual(FindRoomsPanel)
-                .TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
-            double queryBottom = QueryCard.TransformToVisual(FindRoomsPanel)
-                .TransformPoint(new Windows.Foundation.Point(0, 0)).Y + QueryCard.ActualHeight;
-            touching = cardTop <= queryBottom + 0.5;
-        }
-        catch (Exception)
-        {
-        }
+        float fadeStart = 2f;
+        float fadeSpan = Math.Max(12f, _queryFadeEnd - fadeStart);
+        float statusSpan = Math.Min(22f, fadeSpan);
 
-        QueryCard.Background = touching
-            ? _narrowAcrylicBrush ?? QueryCard.Background
-            : GetThemeBrush("CardBackgroundFillColorDefaultBrush") ?? QueryCard.Background;
+        ExpressionAnimation queryOpacity = compositor.CreateExpressionAnimation(
+            "Clamp(1.0f - ((-scroller.Translation.Y - fadeStart) / fadeSpan), 0.0f, 1.0f)");
+        queryOpacity.SetReferenceParameter("scroller", scroller);
+        queryOpacity.SetScalarParameter("fadeStart", fadeStart);
+        queryOpacity.SetScalarParameter("fadeSpan", fadeSpan);
 
-        StatusText.Opacity = Math.Clamp(1 - offset / 20.0, 0, 1);
+        ExpressionAnimation queryTranslation = compositor.CreateExpressionAnimation(
+            "Vector3(0.0f, -16.0f * Clamp((-scroller.Translation.Y - fadeStart) / fadeSpan, 0.0f, 1.0f), 0.0f)");
+        queryTranslation.SetReferenceParameter("scroller", scroller);
+        queryTranslation.SetScalarParameter("fadeStart", fadeStart);
+        queryTranslation.SetScalarParameter("fadeSpan", fadeSpan);
+
+        ExpressionAnimation queryScale = compositor.CreateExpressionAnimation(
+            "Vector3(1.0f - 0.025f * Clamp((-scroller.Translation.Y - fadeStart) / fadeSpan, 0.0f, 1.0f), " +
+            "1.0f - 0.025f * Clamp((-scroller.Translation.Y - fadeStart) / fadeSpan, 0.0f, 1.0f), 1.0f)");
+        queryScale.SetReferenceParameter("scroller", scroller);
+        queryScale.SetScalarParameter("fadeStart", fadeStart);
+        queryScale.SetScalarParameter("fadeSpan", fadeSpan);
+
+        ExpressionAnimation statusOpacity = compositor.CreateExpressionAnimation(
+            "Clamp(1.0f - (-scroller.Translation.Y / statusSpan), 0.0f, 1.0f)");
+        statusOpacity.SetReferenceParameter("scroller", scroller);
+        statusOpacity.SetScalarParameter("statusSpan", statusSpan);
+
+        queryVisual.StartAnimation("Opacity", queryOpacity);
+        queryVisual.StartAnimation("Translation", queryTranslation);
+        queryVisual.StartAnimation("Scale", queryScale);
+        statusVisual.StartAnimation("Opacity", statusOpacity);
+
+        _queryScrollAnimationsAttached = true;
+        UpdateQueryCardHitTest();
     }
 
-    private void UpdateRoomScrollClip()
+    /// <summary>查询卡片渐隐过半后关闭命中测试，确保置顶的房型卡片可直接点击与悬停。</summary>
+    private void UpdateQueryCardHitTest()
     {
-        if (!_narrowScrollMode)
-        {
-            RoomScrollViewer.Clip = null;
-            RoomScrollHost.Clip = null;
-            return;
-        }
-
-        double width = RoomScrollViewer.ActualWidth;
-        double height = RoomScrollViewer.ActualHeight;
-        if (width <= 0 || height <= 0) return;
-
-        if (RoomScrollHost.ActualWidth > 0 && RoomScrollHost.ActualHeight > 0)
-        {
-            RoomScrollHost.Clip = new RectangleGeometry
-            {
-                Rect = new Windows.Foundation.Rect(0, 0, RoomScrollHost.ActualWidth, RoomScrollHost.ActualHeight)
-            };
-        }
-
-        double top = 0;
-        try
-        {
-            top = QueryCard.TransformToVisual(RoomScrollViewer)
-                .TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
-        }
-        catch (Exception)
-        {
-        }
-
-        top = Math.Clamp(top, 0, height);
-        RoomScrollViewer.Clip = new RectangleGeometry
-        {
-            Rect = new Windows.Foundation.Rect(0, top, width, Math.Max(0, height - top))
-        };
+        bool interactive = RoomScrollViewer.VerticalOffset < _queryFadeEnd * 0.55;
+        if (QueryCard.IsHitTestVisible != interactive)
+            QueryCard.IsHitTestVisible = interactive;
     }
 
-    private static Brush? CreateNarrowAcrylicBrush()
-    {
-        if (GetThemeBrush("AcrylicInAppFillColorDefaultBrush") is not AcrylicBrush source)
-            return null;
+    private Brush? GetThemeBrush(string key) => UiHelpers.GetThemeBrush(this, key);
 
-        return new AcrylicBrush
-        {
-            TintColor = source.TintColor,
-            TintOpacity = 0.45,
-            TintLuminosityOpacity = 0.65,
-            FallbackColor = source.FallbackColor
-        };
-    }
-
-    private static Brush? GetThemeBrush(string key)
-    {
-        try
-        {
-            return Application.Current.Resources[key] as Brush;
-        }
-        catch (Exception)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>把房型卡片按当前列数分配到左右两栏。</summary>
+    /// <summary>按当前查询结果重建房型卡片实例；单双列切换只改 TwoColumnPanel.Columns，不重建卡片。</summary>
     private void DistributeCards()
     {
-        var left = new List<RoomGroupItem>();
-        var right = new List<RoomGroupItem>();
+        RoomCardsHost.Children.Clear();
+        RoomCardsHost.Columns = _twoColumns ? 2 : 1;
 
-        for (int index = 0; index < _groupItems.Count; index++)
+        if (_groupItems.Count == 0) return;
+
+        var template = (DataTemplate)Resources["RoomCardTemplate"];
+        foreach (RoomGroupItem item in _groupItems)
         {
-            bool toRight = _twoColumns && index % 2 == 1;
-            (toRight ? right : left).Add(_groupItems[index]);
+            var presenter = new ContentPresenter
+            {
+                Content = item,
+                ContentTemplate = template,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch
+            };
+            presenter.Loaded += RoomCardPresenter_Loaded;
+            RoomCardsHost.Children.Add(presenter);
         }
 
-        RoomCardsLeft.ItemsSource = left;
-        RoomCardsRight.ItemsSource = right;
+        // 新查询结果出现时以柔和的纵向错峰方式依次叠入，随后由 Implicit Offset 负责单双列重排滑移。
+        UiHelpers.PlayStaggeredVerticalEntrance(RoomCardsHost);
+    }
+
+    private void RoomCardPresenter_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not ContentPresenter presenter) return;
+        presenter.Loaded -= RoomCardPresenter_Loaded;
+
+        // 延后一拍待首帧网格定位完成后再挂 Implicit Offset 动画，避免首次出现时从 (0,0) 飞出。
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (presenter.IsLoaded)
+                UiHelpers.AttachSmoothOffsetAnimation(presenter);
+        });
     }
 
     private static void SetPosition(FrameworkElement element, int column, int columnSpan, int row)
@@ -438,11 +509,16 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
     public void ApplyLanguage()
     {
         PageTitle.Text = AppLanguage.Get("PriceMonitorTitle.Text");
-        LoginButton.Content = AppLanguage.Get("Account.GoToLogin");
-        UpdateLoginButtonState();
+        LoginButton.Content = AppLanguage.Get("Account.GoToLogin");        UpdateLoginButtonState();
         HotelIdLabel.Text = AppLanguage.Get("Price.HotelId");
         HotelIdBox.PlaceholderText = AppLanguage.Get("Price.HotelIdPlaceholder");
         HotelSearchBox.PlaceholderText = AppLanguage.Get("Price.HotelSearchPlaceholder");
+        HotelSearchPromptText.Text = AppLanguage.Get("Price.SearchPrompt");
+        HotelSearchLoadingText.Text = AppLanguage.Get("Price.SearchingHotels");
+        HotelSearchEmptyText.Text = AppLanguage.Get("Price.SearchNoResults");
+        HotelSearchRecentHeader.Text = AppLanguage.Get("Price.RecentSearches");
+        HotelSearchRecentClearButton.Content = AppLanguage.Get("Price.ClearRecentSearches");
+        RefreshRecentSearchList();
         CheckInLabel.Text = AppLanguage.Get("Price.CheckIn");
         CheckOutLabel.Text = AppLanguage.Get("Price.CheckOut");
         FetchButton.Content = AppLanguage.Get("Price.Fetch");
@@ -466,6 +542,8 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         LoginPromptTip.CloseButtonContent = AppLanguage.Get("LoginPromptTip.Close");
         JitterCard.Header = AppLanguage.Get("JitterCard.Header");
         JitterCard.Description = AppLanguage.Get("JitterCard.Description");
+        JitterToggle.OnContent = AppLanguage.Get("JitterToggle.OnContent");
+        JitterToggle.OffContent = AppLanguage.Get("JitterToggle.OffContent");
         MonitorSwitchCard.Header = AppLanguage.Get("Price.MonitorSwitchHeader");
         MonitorSwitchCard.Description = AppLanguage.Get("Price.MonitorSwitchDescription");
         PushSettingsCard.Header = AppLanguage.Get("Price.PushSettingsHeader");
@@ -473,9 +551,11 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         MonitorCardToggle.Content = AppLanguage.Get(MonitorCardToggle.IsChecked == true ? "Price.MonitorOff" : "Price.MonitorOn");
         ToolTipService.SetToolTip(ClearWatchedRoomDataButton, AppLanguage.Get("Price.ClearWatchedRoomData"));
         ToolTipService.SetToolTip(RemoveWatchedRoomButton, AppLanguage.Get("Price.RemoveWatchedRoom"));
+        RefreshNowLabel.Text = AppLanguage.Get("Price.RefreshNow");
         UpdateRemoveButtonState();
         UpdateCountdownText();
         RoomPriceChart.ApplyLanguage();
+        RefreshAllWatchedRoomVisuals();
         WatchListEmptyText.Text = AppLanguage.Get("Price.WatchListEmpty");
         MonitorEmptyText.Text = AppLanguage.Get("Price.SelectWatchedRoom");
         RoomEmptyText.Text = AppLanguage.Get("Price.EmptyState");
@@ -512,24 +592,70 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         RebuildRoomCards();
     }
 
-    /// <summary>登录 / 切换账号后刷新账号信息（由 MainWindow 在会话变化时调用）。</summary>
+    private int _profileLoadVersion;
+    private string _appliedAvatar = "";
+    private string _displayedAccountId = "";
+
+    /// <summary>登录 / 切换账号后刷新账号信息（由 CtripSession.SessionChanged 触发）。</summary>
     public void RefreshAccountProfile()
     {
-        CtripProfileService.Reset();
-        _profileInitialized = false;
-        _profileStateKey = CtripSession.IsSignedIn ? "Account.ProfileLoading" : "Account.NotSignedIn";
-        _displayedName = _displayedAvatar = _displayedLevel = "";
-        AccountAvatar.ProfilePicture = null;
-        ApplyLanguage();
-        _ = LoadProfileAsync();
+        _profileInitialized = true;
+        bool signedIn = CtripSession.IsSignedIn;
+        string activeAccountId = CtripSession.ActiveAccountId;
+        bool accountSwitched = !string.Equals(activeAccountId, _displayedAccountId, StringComparison.Ordinal);
+        _displayedAccountId = activeAccountId;
+
+        UpdateLoginButtonState();
+
+        if (!signedIn)
+        {
+            ResetAccountProfile();
+            return;
+        }
+
+        SavedAccountInfo? active = CtripSession.GetActiveAccount();
+        bool hasCachedProfile = active is not null && (active.Nickname.Length > 0 || active.AvatarUrl.Length > 0);
+        if (hasCachedProfile)
+        {
+            _displayedName = active!.Nickname;
+            _displayedLevel = active.Level;
+            _displayedAvatar = active.AvatarUrl;
+            _profileStateKey = "Account.RestoredCookies";
+            if (!string.Equals(_appliedAvatar, _displayedAvatar, StringComparison.Ordinal))
+            {
+                _appliedAvatar = _displayedAvatar;
+                UiHelpers.SetProfilePicture(AccountAvatar, _displayedAvatar);
+            }
+            ApplyLanguage();
+            _ = LoadProfileAsync(silent: true);
+        }
+        else
+        {
+            bool silent = !accountSwitched && _profileStateKey == "Account.RestoredCookies" && _displayedName.Length > 0;
+            if (!silent)
+            {
+                _profileStateKey = "Account.ProfileLoading";
+                _displayedName = _displayedAvatar = _displayedLevel = _appliedAvatar = "";
+                UiHelpers.SetProfilePicture(AccountAvatar, "");
+                ApplyLanguage();
+            }
+
+            _ = LoadProfileAsync(silent);
+        }
+
+        // 切换不同携程账号后，若当前已查询某酒店房型，自动按新账号会员等级重新获取房价。
+        if (accountSwitched && _queriedHotelId.Length > 0 && !_fetchingRooms)
+            _ = FetchRoomsAsync();
     }
 
     public void ResetAccountProfile()
     {
+        _profileLoadVersion++;
         _profileInitialized = true;
+        _displayedAccountId = "";
         _profileStateKey = "Account.NotSignedIn";
-        _displayedName = _displayedAvatar = _displayedLevel = "";
-        AccountAvatar.ProfilePicture = null;
+        _displayedName = _displayedAvatar = _displayedLevel = _appliedAvatar = "";
+        UiHelpers.SetProfilePicture(AccountAvatar, "");
         ApplyLanguage();
     }
 
@@ -548,12 +674,13 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         CheckInPicker.IsEnabled = signedIn;
         CheckOutPicker.IsEnabled = signedIn;
         FetchButton.IsEnabled = signedIn;
-        MonitorToggle.IsEnabled = signedIn;
+        UpdateMonitorToggleState();
+        UpdateRefreshButtonVisualState();
         QueryCardOverlay.Visibility = signedIn ? Visibility.Collapsed : Visibility.Visible;
         if (signedIn)
             LoginPromptTip.IsOpen = false;
         else
-            HotelSearchBox.IsSuggestionListOpen = false;
+            CloseHotelSearchDropdown(immediate: true);
     }
 
     private void QueryCardOverlay_Tapped(object sender, TappedRoutedEventArgs e)
@@ -591,46 +718,220 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
 
     public FrameworkElement OnboardingMonitorToggleTarget => MonitorCardToggle;
 
-    public void ShowFindRoomsView()
-    {
-        if (ViewSelector.SelectedIndex != 0)
-            ViewSelector.SelectedIndex = 0;
-    }
+    private int _currentViewIndex;
+    private bool _suppressViewHistory;
 
-    public void ShowMonitoringView()
+    public void ShowFindRoomsView() => SwitchViewWithoutHistory(0);
+
+    public void ShowMonitoringView() => SwitchViewWithoutHistory(1);
+
+    /// <summary>由首次启动引导或返回栈调用：切换“查找房型 / 价格监控”子视图，但不重复写入返回历史。</summary>
+    public void SwitchViewWithoutHistory(int index)
     {
-        if (ViewSelector.SelectedIndex != 1)
-            ViewSelector.SelectedIndex = 1;
+        if (ViewSelector.SelectedIndex == index)
+            return;
+
+        _suppressViewHistory = true;
+        try
+        {
+            ViewSelector.SelectedIndex = index;
+        }
+        finally
+        {
+            _suppressViewHistory = false;
+        }
     }
 
     private void ViewSelector_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs e)
     {
-        bool showFindRooms = ViewSelector.SelectedIndex == 0;
+        int nextIndex = ViewSelector.SelectedIndex;
+        bool showFindRooms = nextIndex == 0;
         UIElement nextPanel = showFindRooms ? FindRoomsPanel : MonitoringPanel;
         if (ReferenceEquals(nextPanel, _displayedPanel))
             return;
 
+        int previousIndex = _currentViewIndex;
+        _currentViewIndex = nextIndex;
+        if (!_suppressViewHistory && previousIndex != nextIndex &&
+            (Application.Current as App)?.MainWindow is MainWindow mainWindow)
+        {
+            mainWindow.RecordMonitorSubViewChange(previousIndex);
+        }
+
+        if (!showFindRooms)
+            CloseHotelSearchDropdown(immediate: true);
+
         // 只在真正切换面板时挂载一次过渡动画，切换后立即移除；这样窗口缩放等重排不会重播动画。
         // 用 EntranceThemeTransition 并把垂直位移设为 0：原生过渡里只有它支持分别指定水平/垂直起始偏移，
         // 这样得到的是纯左右平移（ContentThemeTransition 自带向上的位移，看起来是左下→右上）。
-        ViewContent.ContentTransitions.Clear();
-        ViewContent.ContentTransitions.Add(new EntranceThemeTransition
+        if (showFindRooms)
         {
-            FromHorizontalOffset = showFindRooms ? -240 : 240,
-            FromVerticalOffset = 0,
-            IsStaggeringEnabled = false
-        });
+            _clippingLeftPanel = false;
+            MonitorLeftClipHost.Clip = null;
+            MonitorLeftPanel.Transitions?.Clear();
+
+            ViewContent.ContentTransitions ??= new TransitionCollection();
+            ViewContent.ContentTransitions.Clear();
+            ViewContent.ContentTransitions.Add(new EntranceThemeTransition
+            {
+                FromHorizontalOffset = -240,
+                FromVerticalOffset = 0,
+                IsStaggeringEnabled = false
+            });
+        }
+        else
+        {
+            // 切到“价格监控”：左列（监控列表+图表）纯水平滑入，右列设置卡片不叠加外层水平位移，
+            // 保持与消息推送/设置页一致的错峰入场过渡。
+            ViewContent.ContentTransitions?.Clear();
+
+            _clippingLeftPanel = true;
+            UpdateMonitorLeftClip(MonitorLeftClipHost.ActualWidth, MonitorLeftClipHost.ActualHeight);
+
+            MonitorLeftPanel.Transitions ??= new TransitionCollection();
+            MonitorLeftPanel.Transitions.Clear();
+            MonitorLeftPanel.Transitions.Add(new EntranceThemeTransition
+            {
+                FromHorizontalOffset = 240,
+                FromVerticalOffset = 0,
+                IsStaggeringEnabled = false
+            });
+        }
 
         nextPanel.Visibility = Visibility.Visible;
         ViewContent.Content = nextPanel;
         _displayedPanel = nextPanel;
-        _ = ClearPanelTransitionAsync();
+        int version = ++_panelTransitionVersion;
+        _ = ClearPanelTransitionAsync(version);
     }
 
-    private async Task ClearPanelTransitionAsync()
+    private void MonitorSettingsPanel_Loaded(object sender, RoutedEventArgs e)
+    {
+        UiHelpers.PlayStaggeredVerticalEntrance(MonitorSettingsPanel);
+    }
+
+    private void ExpectedPriceBox_GettingFocus(UIElement sender, GettingFocusEventArgs args)
+    {
+        if (args.FocusState == FocusState.Pointer &&
+            !_pointerOverExpectedPriceBox &&
+            !IsDescendantOf(args.OldFocusedElement as DependencyObject, ExpectedPriceBox))
+        {
+            args.TryCancel();
+        }
+    }
+
+    private void IntervalBox_GettingFocus(UIElement sender, GettingFocusEventArgs args)
+    {
+        if (args.FocusState == FocusState.Pointer &&
+            !_pointerOverIntervalBox &&
+            !IsDescendantOf(args.OldFocusedElement as DependencyObject, IntervalBox))
+        {
+            args.TryCancel();
+        }
+    }
+
+    private void MonitorSettingsPanel_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (IsInteractiveControl(e.OriginalSource as DependencyObject)) return;
+
+        ClearInputFocus();
+        e.Handled = true;
+    }
+
+    private void PageRoot_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        DependencyObject? source = e.OriginalSource as DependencyObject;
+        if (_searchDropdownOpen &&
+            !_pointerOverSearchDropdown &&
+            !IsDescendantOf(source, HotelSearchBox) &&
+            !IsDescendantOf(source, HotelSearchDropdownCard))
+        {
+            CloseHotelSearchDropdown();
+        }
+
+        if (IsInteractiveControl(source)) return;
+
+        ClearInputFocus();
+    }
+
+    private void ClearInputFocus()
+    {
+        object? focused = FocusManager.GetFocusedElement(XamlRoot);
+        if (focused is not DependencyObject focusedElement) return;
+        if (!IsDescendantOf(focusedElement, ExpectedPriceBox) &&
+            !IsDescendantOf(focusedElement, IntervalBox))
+        {
+            return;
+        }
+
+        BlankFocusSink.IsTabStop = true;
+        BlankFocusSink.Focus(FocusState.Programmatic);
+        BlankFocusSink.IsTabStop = false;
+    }
+
+    private static bool IsDescendantOf(DependencyObject? element, DependencyObject ancestor)
+    {
+        for (DependencyObject? current = element; current is not null; current = VisualTreeHelper.GetParent(current))
+        {
+            if (ReferenceEquals(current, ancestor))
+                return true;
+        }
+        return false;
+    }
+
+    private bool IsInteractiveControl(DependencyObject? source)
+    {
+        for (DependencyObject? current = source; current is not null; current = VisualTreeHelper.GetParent(current))
+        {
+            if (ReferenceEquals(current, PageRoot) || ReferenceEquals(current, MonitorSettingsPanel))
+                return false;
+
+            if (current is NumberBox or Microsoft.UI.Xaml.Controls.TextBox or AutoSuggestBox or
+                CalendarDatePicker or ComboBox or ToggleSwitch or Slider or ListViewItem or
+                SelectorBarItem or Expander)
+                return true;
+
+            if (current is SettingsCard card)
+                return card.IsClickEnabled;
+
+            if (current is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase)
+                return true;
+        }
+        return false;
+    }
+
+    private void MonitorLeftClipHost_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (_clippingLeftPanel)
+            UpdateMonitorLeftClip(e.NewSize.Width, e.NewSize.Height);
+    }
+
+    private void UpdateMonitorLeftClip(double width, double height)
+    {
+        if (width <= 0 || height <= 0)
+        {
+            MonitorLeftClipHost.Clip = null;
+            return;
+        }
+
+        // 仅裁掉左列右边界外溢避免滑入时压到右侧设置卡片；上/左/下保留余量避免裁切焦点框。
+        MonitorLeftClipHost.Clip = new RectangleGeometry
+        {
+            Rect = new Windows.Foundation.Rect(-8, -8, width + 8, height + 16)
+        };
+    }
+
+    private async Task ClearPanelTransitionAsync(int version)
     {
         await Task.Delay(400);
-        DispatcherQueue.TryEnqueue(() => ViewContent.ContentTransitions.Clear());
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (version != _panelTransitionVersion) return;
+            ViewContent.ContentTransitions?.Clear();
+            MonitorLeftPanel.Transitions?.Clear();
+            _clippingLeftPanel = false;
+            MonitorLeftClipHost.Clip = null;
+        });
     }
 
     private void PriceMonitorPage_Loaded(object sender, RoutedEventArgs e)
@@ -656,19 +957,21 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
 
         // 账号资料需要网络请求，推迟到首帧之后、低优先级执行，避免拖慢启动。
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
-            () => _ = LoadProfileAsync());
+            () => _ = LoadProfileAsync(silent: _displayedName.Length > 0));
     }
 
     private void RestoreWatchedRoomsDeferred()
     {
         WatchedRoomStore.Load();
+        CleanupExpiredWatchedRooms(DateTime.Today, syncUi: false);
         RestoreWatchedRooms();
         UpdateFetchButtonState();
         UpdateMonitorToggleState();
         UpdateRoomAreaState();
 
-        // 启动时恢复小组件里最后一次设置的监控开关。
+        // 启动时恢复小组件里最后一次设置的监控开关，并改为监听文件变更事件（不再每 2 秒轮询）。
         _lastWidgetStateStamp = WidgetBridge.GetLastWriteTimeUtc();
+        StartWidgetStateWatcher();
         if (WidgetBridge.ReadMonitoring() && WatchedRoomsList.Items.Count > 0 && !_monitoring)
         {
             MonitorToggle.IsChecked = true;
@@ -676,19 +979,103 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         }
     }
 
-    private async Task LoadProfileAsync()
+    /// <summary>自动清理入住日期早于今天的监控房型，并弹窗汇总提示用户。</summary>
+    private int CleanupExpiredWatchedRooms(DateTime today, bool syncUi)
     {
+        List<WatchedRoomRecord> expired = WatchedRoomStore.RemoveExpired(today);
+        if (expired.Count == 0) return 0;
+
+        Logger.Info($"Auto-removed {expired.Count} expired watched room(s) prior to {today:yyyy-MM-dd}.");
+
+        if (syncUi)
+        {
+            var expiredKeys = new HashSet<string>(expired.Select(room => room.Key), StringComparer.Ordinal);
+            foreach (string key in expiredKeys)
+            {
+                _watchedRoomKeys.Remove(key);
+                _watchedRowVisuals.Remove(key);
+            }
+
+            for (int i = WatchedRoomsList.Items.Count - 1; i >= 0; i--)
+            {
+                if (WatchedRoomsList.Items[i] is ListViewItem { Tag: WatchedRoomRecord rec } &&
+                    expiredKeys.Contains(rec.Key))
+                {
+                    WatchedRoomsList.Items.RemoveAt(i);
+                }
+            }
+
+            foreach (RoomOfferItem offer in _groupItems.SelectMany(group => group.Offers))
+            {
+                if (!expiredKeys.Contains(offer.Key)) continue;
+                offer.SetWatched(false);
+                UpdateOfferButtons(offer.Key, offer);
+            }
+
+            WatchListEmptyText.Visibility = WatchedRoomsList.Items.Count == 0
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
+            if (WatchedRoomsList.Items.Count == 0 && _monitoring)
+            {
+                MonitorToggle.IsChecked = false;
+                ApplyMonitorState(false, showNotification: false);
+            }
+
+            UpdateMonitorToggleState();
+            UpdateRemoveButtonState();
+            RefreshChartForSelection();
+        }
+
+        if ((Application.Current as App)?.MainWindow is MainWindow mainWindow)
+            mainWindow.ShowExpiredRoomsCleanedDialog(expired);
+
+        return expired.Count;
+    }
+
+    private void StartWidgetStateWatcher()
+    {
+        if (_widgetStateWatcher is not null) return;
+
+        try
+        {
+            string directory = WidgetBridge.StateDirectory;
+            Directory.CreateDirectory(directory);
+            var watcher = new FileSystemWatcher(directory, WidgetBridge.StateFileName)
+            {
+                NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.CreationTime | NotifyFilters.FileName,
+                EnableRaisingEvents = true
+            };
+            FileSystemEventHandler onChanged = (_, _) => DispatcherQueue.TryEnqueue(SyncMonitoringFromWidget);
+            watcher.Changed += onChanged;
+            watcher.Created += onChanged;
+            watcher.Renamed += (_, _) => DispatcherQueue.TryEnqueue(SyncMonitoringFromWidget);
+            _widgetStateWatcher = watcher;
+        }
+        catch (Exception)
+        {
+            // 文件监听不可用时不影响主程序监控功能。
+        }
+    }
+
+    private async Task LoadProfileAsync(bool silent = false)
+    {
+        int version = ++_profileLoadVersion;
         try
         {
             CtripUserProfile? profile = await CtripProfileService.GetProfileAsync();
-            if (!CtripSession.IsSignedIn) return;
+            if (version != _profileLoadVersion || !CtripSession.IsSignedIn) return;
 
             if (profile is null)
             {
-                _profileStateKey = "Account.ProfileUnavailable";
-                SetProfileHint(AppLanguage.Get(_profileStateKey));
-                AccountNameText.Text = AppLanguage.Get("Account.NameNotSet");
-                MembershipText.Text = AppLanguage.Get("Account.MembershipUnknown");
+                if (!silent)
+                {
+                    _profileStateKey = "Account.ProfileUnavailable";
+                    SetProfileHint(AppLanguage.Get(_profileStateKey));
+                    AccountNameText.Text = AppLanguage.Get("Account.NameNotSet");
+                    MembershipText.Text = AppLanguage.Get("Account.MembershipUnknown");
+                }
+                PriceAlertService.NotifySessionExpired("profile API returned empty while signed in");
                 return;
             }
 
@@ -701,7 +1088,11 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
                 ? _displayedName
                 : AppLanguage.Get("Account.NameNotSet");
             AccountAvatar.DisplayName = _displayedName;
-            UiHelpers.SetProfilePicture(AccountAvatar, _displayedAvatar);
+            if (_displayedAvatar != _appliedAvatar)
+            {
+                _appliedAvatar = _displayedAvatar;
+                UiHelpers.SetProfilePicture(AccountAvatar, _displayedAvatar);
+            }
             if (_displayedLevel.Length > 0)
                 MembershipText.Text = AppLanguage.Format("Account.Membership", _displayedLevel);
 
@@ -710,7 +1101,10 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         }
         catch (Exception ex)
         {
-            if (!CtripSession.IsSignedIn) return;
+            if (version != _profileLoadVersion || !CtripSession.IsSignedIn) return;
+            if (PriceAlertService.IsSessionExpiredException(ex))
+                PriceAlertService.NotifySessionExpired(ex.Message);
+            if (silent) return;
             _profileStateKey = "Account.ProfileUnavailable";
             SetProfileHint(AppLanguage.Get("Account.ProfileUnavailable") + " " + ex.Message);
             AccountNameText.Text = AppLanguage.Get("Account.NameNotSet");
@@ -718,26 +1112,363 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         }
     }
 
-    // ---- 酒店名称搜索（左侧搜索框，选中后自动填入酒店 ID） ----
+    // ---- 酒店名称搜索（自定义流畅动效下拉面板，选中后自动填入酒店 ID） ----
 
     private bool _searchBoxWired;
 
     private void HotelSearchBox_Loaded(object sender, RoutedEventArgs e)
     {
+        SyncHotelSearchPopupLayout();
         if (_searchBoxWired || sender is not AutoSuggestBox box) return;
 
-        // AutoSuggestBox 内部的 TextBox 才暴露输入法组词事件；组词期间不能刷新/展开联想列表。
+        // AutoSuggestBox 内部的 TextBox 暴露输入法组词、焦点与按键事件。
         if (FindVisualChild<Microsoft.UI.Xaml.Controls.TextBox>(box) is not Microsoft.UI.Xaml.Controls.TextBox textBox) return;
 
         _searchBoxWired = true;
         _hotelSearchTextBox = textBox;
-        textBox.TextCompositionStarted += (_, _) => _isComposingSearch = true;
+
+        // 缩小搜索框右侧放大镜按钮尺寸，使其与清除按钮比例更协调。
+        if (FindVisualChildByName(box, "QueryButton") is Button queryButton)
+        {
+            queryButton.Width = 26;
+            queryButton.Height = 24;
+            queryButton.Padding = new Thickness(0);
+        }
+
+        // 点击已聚焦的搜索框或首次获得焦点时，自动向下弹出搜索面板。
+        box.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) =>
+        {
+            if (box.IsEnabled)
+                OpenHotelSearchDropdownForCurrentText();
+        }), handledEventsToo: true);
+        textBox.GotFocus += (_, _) =>
+        {
+            if (box.IsEnabled && Environment.TickCount64 >= _suppressFocusReopenUntilTick)
+                OpenHotelSearchDropdownForCurrentText();
+        };
+        textBox.LostFocus += (_, _) =>
+        {
+            _isComposingSearch = false;
+            // 延迟一拍再判定焦点去向，避免点击下拉结果项时在 ItemClick 之前被抢先关闭。
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (_pointerOverSearchDropdown) return;
+                object? focused = FocusManager.GetFocusedElement(XamlRoot);
+                if (focused is DependencyObject dep &&
+                    (IsDescendantOf(dep, HotelSearchBox) || IsDescendantOf(dep, HotelSearchDropdownCard)))
+                {
+                    return;
+                }
+
+                CloseHotelSearchDropdown();
+            });
+        };
+        textBox.TextCompositionStarted += (_, _) =>
+        {
+            _isComposingSearch = true;
+            if (!box.IsEnabled) return;
+            EnsureHotelSearchDropdownOpen();
+            SetHotelSearchDropdownMode(HotelSearchDropdownMode.Searching);
+        };
         textBox.TextCompositionEnded += (_, _) =>
         {
             _isComposingSearch = false;
             QueueHotelSearch(box, box.Text.Trim());
         };
-        textBox.LostFocus += (_, _) => _isComposingSearch = false;
+        textBox.KeyDown += HotelSearchTextBox_KeyDown;
+    }
+
+    private void HotelSearchBox_SizeChanged(object sender, SizeChangedEventArgs e) => SyncHotelSearchPopupLayout();
+
+    private void SyncHotelSearchPopupLayout()
+    {
+        if (HotelSearchBox.ActualWidth > 0)
+            HotelSearchDropdownCard.Width = HotelSearchBox.ActualWidth;
+
+        HotelSearchPopup.HorizontalOffset = 0;
+        HotelSearchPopup.VerticalOffset = HotelSearchBox.ActualHeight > 0
+            ? HotelSearchBox.ActualHeight + 4
+            : 36;
+    }
+
+    private void HotelSearchDropdownCard_PointerEntered(object sender, PointerRoutedEventArgs e) =>
+        _pointerOverSearchDropdown = true;
+
+    private void HotelSearchDropdownCard_PointerExited(object sender, PointerRoutedEventArgs e) =>
+        _pointerOverSearchDropdown = false;
+
+    private void HotelSearchTextBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Escape && _searchDropdownOpen)
+        {
+            CloseHotelSearchDropdown();
+            e.Handled = true;
+            return;
+        }
+
+        if (!_searchDropdownOpen)
+            return;
+
+        ListView? activeList = _searchDropdownMode switch
+        {
+            HotelSearchDropdownMode.Results => HotelSearchResultsList,
+            HotelSearchDropdownMode.Recent => HotelSearchRecentList,
+            _ => null
+        };
+        if (activeList is null || activeList.Items.Count == 0)
+            return;
+
+        if (e.Key == VirtualKey.Down)
+        {
+            int next = Math.Min(activeList.Items.Count - 1, activeList.SelectedIndex + 1);
+            activeList.SelectedIndex = next;
+            activeList.ScrollIntoView(activeList.SelectedItem);
+            e.Handled = true;
+        }
+        else if (e.Key == VirtualKey.Up)
+        {
+            int prev = Math.Max(0, activeList.SelectedIndex - 1);
+            activeList.SelectedIndex = prev;
+            activeList.ScrollIntoView(activeList.SelectedItem);
+            e.Handled = true;
+        }
+        else if (e.Key == VirtualKey.Enter &&
+                 activeList.SelectedItem is ListViewItem { Tag: HotelSuggestion selected })
+        {
+            ApplySelectedHotelSuggestion(selected);
+            e.Handled = true;
+        }
+    }
+
+    private void HotelSearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        if (!sender.IsEnabled) return;
+
+        ListView? activeList = _searchDropdownMode switch
+        {
+            HotelSearchDropdownMode.Results => HotelSearchResultsList,
+            HotelSearchDropdownMode.Recent => HotelSearchRecentList,
+            _ => null
+        };
+        if (_searchDropdownOpen &&
+            activeList?.SelectedItem is ListViewItem { Tag: HotelSuggestion selected })
+        {
+            ApplySelectedHotelSuggestion(selected);
+            return;
+        }
+
+        string keyword = sender.Text.Trim();
+        if (keyword.Length == 0)
+        {
+            OpenHotelSearchDropdownForCurrentText();
+            return;
+        }
+
+        QueueHotelSearch(sender, keyword, immediate: true);
+    }
+
+    private HotelSearchDropdownMode GetIdleDropdownMode() =>
+        HotelSearchRecentList.Items.Count > 0
+            ? HotelSearchDropdownMode.Recent
+            : HotelSearchDropdownMode.Prompt;
+
+    private void OpenHotelSearchDropdownForCurrentText()
+    {
+        string keyword = HotelSearchBox.Text.Trim();
+        bool alreadyOpen = _searchDropdownOpen;
+        EnsureHotelSearchDropdownOpen();
+
+        if (keyword.Length == 0)
+        {
+            HotelSearchDropdownMode idleMode = GetIdleDropdownMode();
+            if (alreadyOpen && _searchDropdownMode == idleMode)
+                return;
+
+            SetHotelSearchDropdownMode(idleMode, animateHeight: alreadyOpen);
+            return;
+        }
+
+        if (string.Equals(keyword, _lastSearchedKeyword, StringComparison.Ordinal) &&
+            _currentSearchResults.Count > 0 &&
+            _hotelSearchCts is null)
+        {
+            if (alreadyOpen && _searchDropdownMode == HotelSearchDropdownMode.Results)
+                return;
+
+            SetHotelSearchDropdownMode(HotelSearchDropdownMode.Results, animateHeight: alreadyOpen);
+            return;
+        }
+
+        if (!alreadyOpen || _searchDropdownMode is HotelSearchDropdownMode.Prompt or HotelSearchDropdownMode.Recent)
+            QueueHotelSearch(HotelSearchBox, keyword);
+    }
+
+    private void EnsureHotelSearchDropdownOpen()
+    {
+        SyncHotelSearchPopupLayout();
+        HotelSearchDropdownCard.RequestedTheme = ActualTheme;
+
+        int popupVersion = ++_searchPopupVersion;
+        if (_searchDropdownOpen && HotelSearchPopup.IsOpen)
+            return;
+
+        _searchDropdownOpen = true;
+        HotelSearchDropdownCard.OpacityTransition = null;
+        HotelSearchDropdownCard.TranslationTransition = null;
+        HotelSearchDropdownCard.Opacity = 0;
+        HotelSearchDropdownCard.Translation = new Vector3(0f, -10f, 32f);
+        HotelSearchPopup.IsOpen = true;
+
+        void AnimateOpen()
+        {
+            if (popupVersion != _searchPopupVersion || !_searchDropdownOpen) return;
+            HotelSearchDropdownCard.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromMilliseconds(180) };
+            HotelSearchDropdownCard.TranslationTransition = new Vector3Transition { Duration = TimeSpan.FromMilliseconds(220) };
+            HotelSearchDropdownCard.Opacity = 1;
+            HotelSearchDropdownCard.Translation = new Vector3(0f, 0f, 32f);
+        }
+
+        if (!DispatcherQueue.TryEnqueue(AnimateOpen))
+            AnimateOpen();
+    }
+
+    private void CloseHotelSearchDropdown(bool immediate = false)
+    {
+        _pointerOverSearchDropdown = false;
+        int popupVersion = ++_searchPopupVersion;
+        if (!_searchDropdownOpen && !HotelSearchPopup.IsOpen)
+            return;
+
+        _searchDropdownOpen = false;
+        HotelSearchLoadingRing.IsActive = false;
+        StopDropdownHeightAnimation();
+
+        if (immediate)
+        {
+            HotelSearchDropdownCard.OpacityTransition = null;
+            HotelSearchDropdownCard.TranslationTransition = null;
+            HotelSearchDropdownCard.Opacity = 0;
+            HotelSearchDropdownCard.Translation = new Vector3(0f, -8f, 32f);
+            HotelSearchPopup.IsOpen = false;
+            return;
+        }
+
+        HotelSearchDropdownCard.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromMilliseconds(150) };
+        HotelSearchDropdownCard.TranslationTransition = new Vector3Transition { Duration = TimeSpan.FromMilliseconds(160) };
+        HotelSearchDropdownCard.Opacity = 0;
+        HotelSearchDropdownCard.Translation = new Vector3(0f, -8f, 32f);
+
+        _ = HideHotelSearchPopupAfterDelayAsync(popupVersion);
+    }
+
+    private async Task HideHotelSearchPopupAfterDelayAsync(int popupVersion)
+    {
+        await Task.Delay(170);
+        if (popupVersion != _searchPopupVersion || _searchDropdownOpen) return;
+        HotelSearchPopup.IsOpen = false;
+    }
+
+    private void SetHotelSearchDropdownMode(HotelSearchDropdownMode mode, bool animateHeight = true)
+    {
+        _searchDropdownMode = mode;
+
+        bool showResults = mode == HotelSearchDropdownMode.Results;
+        bool showRecent = mode == HotelSearchDropdownMode.Recent;
+        bool showStatus = !showResults && !showRecent;
+
+        HotelSearchStatusView.Opacity = showStatus ? 1 : 0;
+        HotelSearchStatusView.Translation = showStatus ? Vector3.Zero : new Vector3(0f, -6f, 0f);
+
+        HotelSearchRecentView.Opacity = showRecent ? 1 : 0;
+        HotelSearchRecentView.Translation = showRecent ? Vector3.Zero : new Vector3(0f, 8f, 0f);
+        HotelSearchRecentView.IsHitTestVisible = showRecent;
+        if (showRecent)
+            HotelSearchRecentList.SelectedIndex = -1;
+
+        HotelSearchResultsList.Opacity = showResults ? 1 : 0;
+        HotelSearchResultsList.Translation = showResults ? Vector3.Zero : new Vector3(0f, 8f, 0f);
+        HotelSearchResultsList.IsHitTestVisible = showResults;
+
+        // 与“倒计时 ↔ 立即刷新”完全一致的上下错位淡入切换（退出项上移 -6px，待入场项在 +6px 候场）。
+        bool isPrompt = mode == HotelSearchDropdownMode.Prompt;
+        bool isSearching = mode == HotelSearchDropdownMode.Searching;
+        bool isEmpty = mode == HotelSearchDropdownMode.Empty;
+
+        HotelSearchPromptIcon.Opacity = isPrompt ? 1 : 0;
+        HotelSearchPromptIcon.Translation = isPrompt ? Vector3.Zero : new Vector3(0f, -6f, 0f);
+        HotelSearchPromptText.Opacity = isPrompt ? 1 : 0;
+        HotelSearchPromptText.Translation = isPrompt ? Vector3.Zero : new Vector3(0f, -6f, 0f);
+
+        HotelSearchLoadingRing.IsActive = isSearching;
+        HotelSearchLoadingIconHost.Opacity = isSearching ? 1 : 0;
+        HotelSearchLoadingIconHost.Translation = isSearching
+            ? Vector3.Zero
+            : (isPrompt ? new Vector3(0f, 6f, 0f) : new Vector3(0f, -6f, 0f));
+        HotelSearchLoadingText.Opacity = isSearching ? 1 : 0;
+        HotelSearchLoadingText.Translation = isSearching
+            ? Vector3.Zero
+            : (isPrompt ? new Vector3(0f, 6f, 0f) : new Vector3(0f, -6f, 0f));
+
+        HotelSearchEmptyIcon.Opacity = isEmpty ? 1 : 0;
+        HotelSearchEmptyIcon.Translation = isEmpty ? Vector3.Zero : new Vector3(0f, 6f, 0f);
+        HotelSearchEmptyText.Opacity = isEmpty ? 1 : 0;
+        HotelSearchEmptyText.Translation = isEmpty ? Vector3.Zero : new Vector3(0f, 6f, 0f);
+
+        double targetHeight = mode switch
+        {
+            HotelSearchDropdownMode.Results when _currentSearchResults.Count > 0 =>
+                Math.Min(SearchDropdownMaxHeight, _currentSearchResults.Count * SearchDropdownRowHeight + SearchDropdownListChromeHeight),
+            HotelSearchDropdownMode.Recent when HotelSearchRecentList.Items.Count > 0 =>
+                SearchDropdownRecentHeaderHeight + HotelSearchRecentList.Items.Count * SearchDropdownRowHeight + SearchDropdownListChromeHeight,
+            _ => SearchDropdownStatusHeight
+        };
+
+        AnimateDropdownHeight(targetHeight, animateHeight);
+    }
+
+    private void AnimateDropdownHeight(double targetHeight, bool animate)
+    {
+        double currentHeight = double.IsNaN(HotelSearchDropdownCard.Height) || HotelSearchDropdownCard.Height <= 0
+            ? SearchDropdownStatusHeight
+            : HotelSearchDropdownCard.Height;
+
+        if (!animate || Math.Abs(currentHeight - targetHeight) < 0.5)
+        {
+            StopDropdownHeightAnimation();
+            HotelSearchDropdownCard.Height = targetHeight;
+            return;
+        }
+
+        _dropdownAnimStartHeight = currentHeight;
+        _dropdownAnimTargetHeight = targetHeight;
+        _dropdownAnimStartTick = Stopwatch.GetTimestamp();
+
+        if (!_dropdownHeightAnimating)
+        {
+            _dropdownHeightAnimating = true;
+            CompositionTarget.Rendering += OnDropdownHeightRendering;
+        }
+    }
+
+    private void StopDropdownHeightAnimation()
+    {
+        if (!_dropdownHeightAnimating) return;
+        _dropdownHeightAnimating = false;
+        CompositionTarget.Rendering -= OnDropdownHeightRendering;
+    }
+
+    private void OnDropdownHeightRendering(object? sender, object e)
+    {
+        const double durationMs = 240.0;
+        double elapsedMs = Stopwatch.GetElapsedTime(_dropdownAnimStartTick).TotalMilliseconds;
+        double t = Math.Clamp(elapsedMs / durationMs, 0.0, 1.0);
+
+        // Fluent 减速曲线（ease-out cubic），展开与收缩均顺滑无顿挫。
+        double eased = 1.0 - Math.Pow(1.0 - t, 3.0);
+        HotelSearchDropdownCard.Height = _dropdownAnimStartHeight + (_dropdownAnimTargetHeight - _dropdownAnimStartHeight) * eased;
+
+        if (t >= 1.0)
+            StopDropdownHeightAnimation();
     }
 
     private static T? FindVisualChild<T>(DependencyObject root) where T : DependencyObject
@@ -753,17 +1484,41 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         return null;
     }
 
-    private void HotelSearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    private static FrameworkElement? FindVisualChildByName(DependencyObject root, string name)
     {
-        if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int index = 0; index < count; index++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(root, index);
+            if (child is FrameworkElement fe && fe.Name == name) return fe;
+            if (FindVisualChildByName(child, name) is FrameworkElement nested) return nested;
+        }
 
-        // 输入法组词期间不发起联想、不打开列表，避免打断上屏。
-        if (_isComposingSearch) return;
-
-        QueueHotelSearch(sender, sender.Text.Trim());
+        return null;
     }
 
-    private void QueueHotelSearch(AutoSuggestBox sender, string keyword)
+    private void HotelSearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        if (_suppressSearchTextChange) return;
+        // 仅响应用户实际输入/清空；代码回填选中酒店名产生的 ProgrammaticChange 不应重新打开或重新搜索。
+        if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
+        if (!sender.IsEnabled) return;
+
+        // 始终禁用原生无动效建议框，统一由自定义弹出面板呈现。
+        sender.IsSuggestionListOpen = false;
+
+        string keyword = sender.Text.Trim();
+        if (_isComposingSearch)
+        {
+            EnsureHotelSearchDropdownOpen();
+            SetHotelSearchDropdownMode(keyword.Length > 0 ? HotelSearchDropdownMode.Searching : GetIdleDropdownMode());
+            return;
+        }
+
+        QueueHotelSearch(sender, keyword);
+    }
+
+    private void QueueHotelSearch(AutoSuggestBox sender, string keyword, bool immediate = false)
     {
         int version = ++_searchVersion;
 
@@ -771,63 +1526,71 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         _hotelSearchCts?.Dispose();
         _hotelSearchCts = null;
 
-        if (keyword.Length < 2)
+        EnsureHotelSearchDropdownOpen();
+
+        if (keyword.Length == 0)
         {
-            _hotelSuggestions.Clear();
-            sender.ItemsSource = null;
-            sender.IsSuggestionListOpen = false;
+            _lastSearchedKeyword = "";
+            _currentSearchResults.Clear();
+            HotelSearchResultsList.Items.Clear();
+            SetHotelSearchDropdownMode(GetIdleDropdownMode());
             return;
         }
 
+        // 用户开始输入或继续输入时，立即切回 ProgressRing + “正在搜索…”，并平滑收缩回状态高度。
+        SetHotelSearchDropdownMode(HotelSearchDropdownMode.Searching);
+
         var cts = new CancellationTokenSource();
         _hotelSearchCts = cts;
-        _ = SearchHotelsAsync(sender, keyword, version, cts);
+        _ = SearchHotelsAsync(keyword, version, cts, immediate);
     }
 
     private async Task SearchHotelsAsync(
-        AutoSuggestBox sender, string keyword, int version, CancellationTokenSource cts)
+        string keyword, int version, CancellationTokenSource cts, bool immediate)
     {
         try
         {
-            // 输入防抖：350ms 内继续输入就取消本次请求。
-            await Task.Delay(350, cts.Token);
+            // 输入防抖：350ms 内继续输入就取消本次请求并保持 ProgressRing 状态。
+            if (!immediate)
+                await Task.Delay(350, cts.Token);
             if (version != _searchVersion) return;
 
             IReadOnlyList<HotelSuggestion> results =
                 await CtripHotelSearchClient.SearchAsync(keyword, 8, cts.Token);
             if (version != _searchVersion || cts.IsCancellationRequested) return;
 
-            // 输入法组词/输入框失焦时不要替换或展开建议列表，否则 AutoSuggestBox 可能在原生层崩溃。
-            if (_isComposingSearch) return;
-            if (_hotelSearchTextBox?.FocusState == FocusState.Unfocused) return;
+            // 输入法组词中继续保持 ProgressRing，等上屏后再搜最新词；面板已关闭时直接忽略。
+            if (_isComposingSearch || !_searchDropdownOpen) return;
 
-            _hotelSuggestions.Clear();
-            var names = new List<string>(results.Count);
+            _lastSearchedKeyword = keyword;
+            _currentSearchResults.Clear();
+            _currentSearchResults.AddRange(results);
+
+            HotelSearchResultsList.Items.Clear();
             foreach (HotelSuggestion suggestion in results)
-            {
-                names.Add(suggestion.Name);
-                _hotelSuggestions[suggestion.Name] = suggestion;
-            }
+                HotelSearchResultsList.Items.Add(CreateHotelSuggestionRow(suggestion));
 
-            try
+            if (results.Count > 0)
             {
-                sender.ItemsSource = names;
-                sender.IsSuggestionListOpen = names.Count > 0;
+                HotelSearchResultsList.SelectedIndex = -1;
+                SetHotelSearchDropdownMode(HotelSearchDropdownMode.Results);
             }
-            catch (Exception ex)
+            else
             {
-                Logger.Warn("Failed to update hotel suggestions", ex);
+                SetHotelSearchDropdownMode(HotelSearchDropdownMode.Empty);
             }
         }
         catch (OperationCanceledException)
         {
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            if (version == _searchVersion)
+            Logger.Warn("Failed to update hotel suggestions", ex);
+            if (version == _searchVersion && _searchDropdownOpen)
             {
-                sender.ItemsSource = null;
-                sender.IsSuggestionListOpen = false;
+                _currentSearchResults.Clear();
+                HotelSearchResultsList.Items.Clear();
+                SetHotelSearchDropdownMode(HotelSearchDropdownMode.Empty);
             }
         }
         finally
@@ -839,19 +1602,188 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         }
     }
 
-    private void HotelSearchBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
+    private ListViewItem CreateHotelSuggestionRow(HotelSuggestion suggestion)
     {
-        if (args.SelectedItem is string name &&
-            _hotelSuggestions.TryGetValue(name, out HotelSuggestion? suggestion))
-        {
-            // 选中后把酒店名回填到搜索框，同时把酒店 ID 填到右侧输入框。
-            sender.Text = suggestion.Name;
-            HotelIdBox.Text = suggestion.HotelId.ToString(CultureInfo.InvariantCulture);
+        var row = new Grid { ColumnSpacing = 10, Tag = suggestion };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            // 记下选中的酒店名称，加入监控时写进记录，推送通知里就能显示具体酒店名。
-            _selectedHotelId = suggestion.HotelId.ToString(CultureInfo.InvariantCulture);
-            _selectedHotelName = suggestion.Name;
+        row.Children.Add(new TextBlock
+        {
+            Text = suggestion.Name,
+            Style = (Style)Application.Current.Resources["BodyTextBlockStyle"],
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
+
+        if (suggestion.CityName.Length > 0)
+        {
+            var city = new TextBlock
+            {
+                Text = suggestion.CityName,
+                Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+                Foreground = GetThemeBrush("TextFillColorSecondaryBrush"),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(city, 1);
+            row.Children.Add(city);
         }
+
+        var item = new ListViewItem
+        {
+            Content = row,
+            Tag = suggestion
+        };
+        AutomationProperties.SetName(item, suggestion.Name);
+        return item;
+    }
+
+    private void RefreshRecentSearchList(bool force = false)
+    {
+        IReadOnlyList<HotelSuggestion> recentItems = RecentHotelSearchStore.GetItems();
+        string signature = string.Join("\n", recentItems.Select(item => $"{item.HotelId}|{item.Name}|{item.CityName}"));
+        if (!force && string.Equals(signature, _recentListSignature, StringComparison.Ordinal) &&
+            HotelSearchRecentList.Items.Count == recentItems.Count)
+        {
+            return;
+        }
+
+        _recentListSignature = signature;
+        HotelSearchRecentList.Items.Clear();
+        foreach (HotelSuggestion suggestion in recentItems)
+            HotelSearchRecentList.Items.Add(CreateRecentHotelRow(suggestion));
+    }
+
+    private ListViewItem CreateRecentHotelRow(HotelSuggestion suggestion)
+    {
+        var row = new Grid { ColumnSpacing = 8, Tag = suggestion };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        row.Children.Add(new FontIcon
+        {
+            Glyph = "\uE81C",
+            FontSize = 12,
+            Foreground = GetThemeBrush("TextFillColorSecondaryBrush"),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 1, 0, 0)
+        });
+
+        var nameText = new TextBlock
+        {
+            Text = suggestion.Name,
+            Style = (Style)Application.Current.Resources["BodyTextBlockStyle"],
+            VerticalAlignment = VerticalAlignment.Center,
+            TextLineBounds = TextLineBounds.Tight,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        Grid.SetColumn(nameText, 1);
+        row.Children.Add(nameText);
+
+        if (suggestion.CityName.Length > 0)
+        {
+            var city = new TextBlock
+            {
+                Text = suggestion.CityName,
+                Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+                Foreground = GetThemeBrush("TextFillColorSecondaryBrush"),
+                VerticalAlignment = VerticalAlignment.Center,
+                TextLineBounds = TextLineBounds.Tight
+            };
+            Grid.SetColumn(city, 2);
+            row.Children.Add(city);
+        }
+
+        var removeBtn = new Button
+        {
+            Padding = new Thickness(6, 4, 6, 4),
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            BorderThickness = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Content = new FontIcon
+            {
+                Glyph = "\uE711",
+                FontSize = 10,
+                Foreground = GetThemeBrush("TextFillColorSecondaryBrush")
+            }
+        };
+        string removeTip = AppLanguage.Get("Price.RemoveRecentSearch");
+        ToolTipService.SetToolTip(removeBtn, removeTip);
+        AutomationProperties.SetName(removeBtn, removeTip);
+        long hotelId = suggestion.HotelId;
+        removeBtn.Click += (_, _) =>
+        {
+            RecentHotelSearchStore.Remove(hotelId);
+            RefreshRecentSearchList();
+            if (_searchDropdownOpen && _searchDropdownMode == HotelSearchDropdownMode.Recent)
+            {
+                SetHotelSearchDropdownMode(
+                    HotelSearchRecentList.Items.Count > 0 ? HotelSearchDropdownMode.Recent : HotelSearchDropdownMode.Prompt,
+                    animateHeight: true);
+                _hotelSearchTextBox?.Focus(FocusState.Programmatic);
+            }
+        };
+        Grid.SetColumn(removeBtn, 3);
+        row.Children.Add(removeBtn);
+
+        var item = new ListViewItem
+        {
+            Content = row,
+            Tag = suggestion
+        };
+        AutomationProperties.SetName(item, suggestion.Name);
+        return item;
+    }
+
+    private void HotelSearchRecentClearButton_Click(object sender, RoutedEventArgs e)
+    {
+        RecentHotelSearchStore.Clear();
+        RefreshRecentSearchList();
+        if (_searchDropdownOpen && _searchDropdownMode == HotelSearchDropdownMode.Recent)
+        {
+            SetHotelSearchDropdownMode(HotelSearchDropdownMode.Prompt, animateHeight: true);
+            _hotelSearchTextBox?.Focus(FocusState.Programmatic);
+        }
+    }
+
+    private void HotelSearchResultsList_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is FrameworkElement { Tag: HotelSuggestion suggestion })
+            ApplySelectedHotelSuggestion(suggestion);
+        else if (e.ClickedItem is HotelSuggestion direct)
+            ApplySelectedHotelSuggestion(direct);
+    }
+
+    private void ApplySelectedHotelSuggestion(HotelSuggestion suggestion)
+    {
+        RecentHotelSearchStore.Add(suggestion);
+        RefreshRecentSearchList();
+
+        _searchVersion++;
+        _hotelSearchCts?.Cancel();
+        _hotelSearchCts?.Dispose();
+        _hotelSearchCts = null;
+
+        _lastSearchedKeyword = suggestion.Name.Trim();
+        _suppressFocusReopenUntilTick = Environment.TickCount64 + 350;
+        _suppressSearchTextChange = true;
+        HotelSearchBox.Text = suggestion.Name;
+        // AutoSuggestBox.TextChanged 在部分情况下会延迟到下一拍触发，推迟一拍解除抑制确保不会误触发重新搜索。
+        DispatcherQueue.TryEnqueue(() => _suppressSearchTextChange = false);
+
+        HotelIdBox.Text = suggestion.HotelId.ToString(CultureInfo.InvariantCulture);
+
+        // 记下选中的酒店名称，加入监控时写进记录，推送通知里就能显示具体酒店名。
+        _selectedHotelId = suggestion.HotelId.ToString(CultureInfo.InvariantCulture);
+        _selectedHotelName = suggestion.Name;
+
+        CloseHotelSearchDropdown();
+
+        // 选中搜索结果后按当前已选（或默认今天/明天）日期自动拉取房型数据。
+        if (CtripSession.IsSignedIn)
+            _ = FetchRoomsAsync();
     }
 
     private void HotelIdBox_TextChanged(object sender, TextChangedEventArgs e) => UpdateFetchButtonState();
@@ -880,6 +1812,7 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
 
             record.ExpectedPrice = Math.Max(0, current - 10);
             WatchedRoomStore.Save();
+            UpdateWatchedRoomVisual(record);
         }
 
         _updatingExpectedPrice = true;
@@ -901,6 +1834,8 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         // 预期价被修改后重新允许提醒：同一价格此前推送过，也要按新的预期价再推一次。
         record.LastNotifiedPrice = 0;
         WatchedRoomStore.Save();
+        UpdateWatchedRoomVisual(record);
+        RoomPriceChart.SetTargetPrice(value);
 
         QueueExpectedPriceAlertCheck(record);
     }
@@ -916,7 +1851,7 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
 
         if (version != _expectedPriceAlertVersion) return;
         if (!_monitoring) return;
-        if (!WatchedRoomStore.Rooms.Contains(record)) return;
+        if (!WatchedRoomStore.Contains(record)) return;
 
         if (PriceAlertService.TryNotify(record, record.Price))
             WatchedRoomStore.Save();
@@ -934,11 +1869,13 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         args.Cancel = args.NewText.Any(c => !char.IsAsciiDigit(c));
     }
 
+    [GeneratedRegex(@"^\d*(\.\d{0,2})?$")]
+    private static partial Regex IntervalInputRegex();
+
     private void IntervalBox_BeforeTextChanging(Microsoft.UI.Xaml.Controls.TextBox sender, TextBoxBeforeTextChangingEventArgs args)
     {
         // 允许空值、整数、最多两位小数（例如 10 / 0.5 / 2.25）。
-        args.Cancel = !System.Text.RegularExpressions.Regex.IsMatch(
-            args.NewText, @"^\d*(\.\d{0,2})?$");
+        args.Cancel = !IntervalInputRegex().IsMatch(args.NewText);
     }
 
     private void IntervalBox_GotFocus(object sender, RoutedEventArgs e)
@@ -987,6 +1924,12 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
     /// <summary>右侧设置卡片里的开关按钮：与查询表单里的“开启/关闭监控”共用同一套逻辑。</summary>
     private void MonitorCardToggle_Click(object sender, RoutedEventArgs e)
     {
+        if (!CtripSession.IsSignedIn)
+        {
+            MonitorCardToggle.IsChecked = MonitorToggle.IsChecked;
+            return;
+        }
+
         bool enabled = MonitorCardToggle.IsChecked == true;
         MonitorToggle.IsChecked = enabled;
         ApplyMonitorState(enabled);
@@ -1011,6 +1954,9 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
     public void ToggleMonitoringFromTray()
     {
         bool enable = !_monitoring;
+        if (enable && !CtripSession.IsSignedIn)
+            return;
+
         if (enable && WatchedRoomsList.Items.Count == 0)
         {
             ShowGrowl("Monitor.NeedRoomsTitle", "Monitor.NeedRoomsMessage", InfoBarSeverity.Warning);
@@ -1098,12 +2044,25 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
     private void StopMonitoring()
     {
         _monitoring = false;
+        CancelPendingRefresh();
         WidgetBridge.WriteMonitoring(false);
         _lastWidgetStateStamp = WidgetBridge.GetLastWriteTimeUtc();
         _nextRefreshAt = default;
         _refreshTimer.Stop();
         RefreshCountdownText.Text = string.Empty;
-        RoomPriceChart.SetSchedule(null, TimeSpan.FromMinutes(AppSettings.IntervalMinutes));
+        UpdateRefreshButtonVisualState();
+    }
+
+    /// <summary>取消进行中的监控刷新并释放监听资源（关闭监控或退出应用时调用）。</summary>
+    public void CancelPendingRefresh(bool disposeWatcher = false)
+    {
+        try { _monitorRefreshCts?.Cancel(); } catch (ObjectDisposedException) { }
+
+        if (disposeWatcher)
+        {
+            try { _widgetStateWatcher?.Dispose(); } catch (Exception) { }
+            _widgetStateWatcher = null;
+        }
     }
 
     /// <summary>按设置页的间隔（分钟）+ 可选随机抖动（±10%）计算下一次刷新时间。</summary>
@@ -1121,23 +2080,75 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         if (!_monitoring)
         {
             RefreshCountdownText.Text = string.Empty;
+            UpdateRefreshButtonVisualState();
             return;
         }
 
         TimeSpan remaining = _nextRefreshAt - DateTimeOffset.Now;
         if (remaining < TimeSpan.Zero) remaining = TimeSpan.Zero;
 
-        RoomPriceChart.SetSchedule(
-            _nextRefreshAt,
-            TimeSpan.FromMinutes(AppSettings.IntervalMinutes));
-
+        // 悬停期间后台照常更新倒计时文本，移出鼠标瞬间即可无缝衔接最新秒数。
         RefreshCountdownText.Text = AppLanguage.Format(
             "Price.NextRefresh",
             remaining.TotalHours >= 1
                 ? remaining.ToString(@"hh\:mm\:ss")
                 : remaining.ToString(@"mm\:ss"));
+        UpdateRefreshButtonVisualState();
     }
 
+    /// <summary>控制“倒计时 / 立即刷新”双层元素的平滑上下错位淡入淡出状态，并在刷新中旋转图标。</summary>
+    private void UpdateRefreshButtonVisualState()
+    {
+        bool signedIn = CtripSession.IsSignedIn;
+        bool hasRooms = WatchedRoomsList.Items.Count > 0;
+        RefreshNowButton.Visibility = (_monitoring || hasRooms) ? Visibility.Visible : Visibility.Collapsed;
+        RefreshNowButton.IsEnabled = signedIn && !_refreshing;
+        RefreshNowButton.Opacity = signedIn ? 1.0 : 0.42;
+
+        bool showAction = _countdownHovered || _refreshing || !_monitoring;
+        if (showAction)
+        {
+            RefreshCountdownText.Opacity = 0;
+            RefreshCountdownText.Translation = new Vector3(0, -6, 0);
+            RefreshNowContent.Opacity = 1;
+            RefreshNowContent.Translation = Vector3.Zero;
+        }
+        else
+        {
+            RefreshCountdownText.Opacity = 1;
+            RefreshCountdownText.Translation = Vector3.Zero;
+            RefreshNowContent.Opacity = 0;
+            RefreshNowContent.Translation = new Vector3(0, 6, 0);
+        }
+
+        UiHelpers.SetSpinAnimation(RefreshNowIcon, _refreshing);
+    }
+
+    private void RefreshNowButton_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        _countdownHovered = true;
+        UpdateRefreshButtonVisualState();
+    }
+
+    private void RefreshNowButton_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        _countdownHovered = false;
+        UpdateRefreshButtonVisualState();
+    }
+
+    /// <summary>点击立即刷新价格，并把倒计时重置为完整的一个检测间隔。</summary>
+    private async void RefreshNowButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_refreshing || !CtripSession.IsSignedIn) return;
+
+        await RefreshAllWatchedRoomsAsync();
+
+        if (_monitoring)
+        {
+            ScheduleNextRefresh();
+            UpdateCountdownText();
+        }
+    }
     private async void RefreshTimer_Tick(object? sender, object e)
     {
         if (!_monitoring) return;
@@ -1149,7 +2160,6 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         }
 
         UpdateCountdownText();
-        RoomPriceChart.ApplyLanguage();
     }
 
     /// <summary>按酒店分组查询所有已添加房型的价格，写入历史并刷新列表/图表。</summary>
@@ -1157,102 +2167,172 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
     {
         if (_refreshing) return;
         _refreshing = true;
+        UpdateRefreshButtonVisualState();
 
+        _monitorRefreshCts?.Cancel();
+        _monitorRefreshCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _monitorRefreshCts = cts;
+        CancellationToken ct = cts.Token;
+
+        bool anyUpdated = false;
         try
         {
             DateTime today = DateTime.Today;
-            DateTime checkIn = CheckInPicker.Date?.Date ?? today;
-            DateTime checkOut = CheckOutPicker.Date?.Date ?? checkIn.AddDays(1);
 
-            foreach (IGrouping<string, WatchedRoomRecord> group in WatchedRoomStore.Rooms
-                         .Where(record => record.HotelId.Length > 0)
-                         .GroupBy(record => record.HotelId)
-                         .ToList())
+            // 跨日运行或手动刷新前先自动清理入住日期已过期的房型，避免对过期日期继续发请求。
+            CleanupExpiredWatchedRooms(today, syncUi: true);
+
+            // 若监控期间本地登录票据已过期，主动弹窗/通知提醒并暂停监控。
+            if (!CtripSession.IsSignedIn)
             {
-                // 旧版本保存的记录没有酒店名称：从详情页标题补一次，通知里就能显示具体酒店。
-                List<WatchedRoomRecord> missingNames = group.Where(record => record.HotelName.Length == 0).ToList();
-                if (missingNames.Count > 0)
+                PriceAlertService.NotifySessionExpired("cticket cookie expired during monitoring");
+                if (_monitoring)
                 {
-                    string hotelName = await CtripHotelRoomClient.GetHotelNameAsync(group.Key, CancellationToken.None);
-                    if (hotelName.Length > 0)
-                    {
-                        foreach (WatchedRoomRecord record in missingNames)
-                            record.HotelName = hotelName;
-                    }
+                    MonitorToggle.IsChecked = false;
+                    ApplyMonitorState(false, showNotification: false);
                 }
+                return;
+            }
 
-                IReadOnlyList<HotelRoom> rooms = await CtripHotelRoomClient.GetRoomsAsync(
-                    group.Key, checkIn, checkOut, CancellationToken.None);
+            DateTime pickerIn = CheckInPicker.Date?.Date ?? today;
+            DateTime pickerOut = CheckOutPicker.Date?.Date ?? pickerIn.AddDays(1);
+            if (pickerOut <= pickerIn) pickerOut = pickerIn.AddDays(1);
 
-                if (rooms.Count == 0)
+            // 每个房型可能对应不同的入住/退房日期，按“酒店 + 日期”分组分别查询。
+            var stayGroups = WatchedRoomStore.Rooms
+                .Where(record => record.HotelId.Length > 0)
+                .Select(record =>
                 {
-                    // 偶发空结果是携程限流/瞬时失败，重试一次；仍为空则保留上一次价格，避免把有效价格刷成“暂无价格”。
-                    await Task.Delay(1500);
-                    rooms = await CtripHotelRoomClient.GetRoomsAsync(group.Key, checkIn, checkOut, CancellationToken.None);
-                }
+                    DateTime stayIn = ParseStayDate(record.CheckIn) ?? pickerIn;
+                    DateTime stayOut = ParseStayDate(record.CheckOut) ?? pickerOut;
+                    if (stayOut <= stayIn) stayOut = stayIn.AddDays(1);
+                    return new { Record = record, StayIn = stayIn, StayOut = stayOut };
+                })
+                .GroupBy(item => (item.Record.HotelId, item.StayIn, item.StayOut))
+                .ToList();
 
-                if (rooms.Count == 0)
+            if (stayGroups.Count == 0)
+                return;
+
+            int succeededGroups = 0;
+            bool anyAuthFailure = false;
+
+            foreach (var stay in stayGroups)
+            {
+                ct.ThrowIfCancellationRequested();
+
+                string hotelId = stay.Key.HotelId;
+                DateTime checkIn = stay.Key.StayIn;
+                DateTime checkOut = stay.Key.StayOut;
+                List<WatchedRoomRecord> group = stay.Select(item => item.Record).ToList();
+
+                try
                 {
-                    // 确实没有可售房型：只有从未拿到过价格时才标注无报价。
-                    foreach (WatchedRoomRecord empty in group)
+                    // 旧版本保存的记录没有酒店名称：从详情页标题补一次，通知里就能显示具体酒店。
+                    List<WatchedRoomRecord> missingNames = group.Where(record => record.HotelName.Length == 0).ToList();
+                    if (missingNames.Count > 0)
                     {
-                        if (empty.Price.Length > 0) continue;
-                        if (_priceBlocks.TryGetValue(empty.Key, out TextBlock? emptyBlock))
-                            emptyBlock.Text = AppLanguage.Get("Price.PriceUnavailable");
-                    }
-
-                    continue;
-                }
-
-
-                foreach (WatchedRoomRecord record in group)
-                {
-                    HotelRoom? match = rooms.FirstOrDefault(room => room.Name == record.Name && room.Details == record.Details)
-                                       ?? rooms.FirstOrDefault(room => room.Name == record.Name)
-                                       ?? rooms.FirstOrDefault(room => room.Name.Contains(record.Name, StringComparison.Ordinal)
-                                                                      || record.Name.Contains(room.Name, StringComparison.Ordinal));
-
-                    if (match is null) continue;
-
-                    // 降价历史独立记录：只要这次价格比上次低，就保存一条，和采样历史分开。
-                    double previousPrice = WatchedRoomStore.ParsePrice(record.Price);
-                    if (previousPrice <= 0 && record.Samples.Count > 0)
-                        previousPrice = record.Samples[^1].Price;
-                    double newPrice = WatchedRoomStore.ParsePrice(match.Price);
-
-                    // 先判断这次是否真的触发了推送，再决定降价历史的“是否推送”状态。
-                    bool pushed = PriceAlertService.TryNotify(record, match.Price);
-
-                    if (previousPrice > 0 && newPrice > 0 && newPrice < previousPrice)
-                    {
-                        PriceDropStore.Add(new PriceDropRecord
+                        string hotelName = await CtripHotelRoomClient.GetHotelNameAsync(hotelId, ct);
+                        if (hotelName.Length > 0)
                         {
-                            HotelId = record.HotelId,
-                            HotelName = record.HotelName,
-                            RoomName = record.Name,
-                            OldPrice = previousPrice,
-                            NewPrice = newPrice,
-                            Pushed = pushed,
-                            Timestamp = DateTimeOffset.Now
-                        });
+                            foreach (WatchedRoomRecord record in missingNames)
+                                record.HotelName = hotelName;
+                            anyUpdated = true;
+                        }
                     }
 
-                    PriceSample? sample = null;
-                    if (AppSettings.RecordHistory)
-                        sample = WatchedRoomStore.AddSample(record, match.Price, DateTimeOffset.Now);
-                    else
-                        record.Price = match.Price;
+                    IReadOnlyList<HotelRoom> rooms = await CtripHotelRoomClient.GetRoomsAsync(
+                        hotelId, checkIn, checkOut, ct);
+                    succeededGroups++;
 
-                    if (_priceBlocks.TryGetValue(record.Key, out TextBlock? block))
-                        block.Text = match.Price.Length > 0 ? match.Price : AppLanguage.Get("Price.PriceUnavailable");
+                    if (rooms.Count == 0)
+                    {
+                        // 确实没有可售房型（客户端内部已区分满房与限流重试）：只有从未拿到过价格时才标注无报价。
+                        foreach (WatchedRoomRecord empty in group)
+                        {
+                            if (empty.Price.Length > 0) continue;
+                            UpdateWatchedRoomVisual(empty);
+                        }
 
-                    if (pushed && sample is not null)
-                        sample.Pushed = true;
+                        continue;
+                    }
+
+                    foreach (WatchedRoomRecord record in group)
+                    {
+                        HotelRoom? match = rooms.FirstOrDefault(room => room.Name == record.Name && room.Details == record.Details)
+                                           ?? rooms.FirstOrDefault(room => room.Name == record.Name)
+                                           ?? rooms.FirstOrDefault(room => room.Name.Contains(record.Name, StringComparison.Ordinal)
+                                                                          || record.Name.Contains(room.Name, StringComparison.Ordinal));
+
+                        if (match is null) continue;
+
+                        // 旧记录没有入住日期时，把本次实际查询用的日期补回去。
+                        if (record.CheckIn.Length == 0)
+                            record.CheckIn = checkIn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                        if (record.CheckOut.Length == 0)
+                            record.CheckOut = checkOut.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+                        // 降价历史独立记录：只要这次价格比上次低，就保存一条，和采样历史分开。
+                        double previousPrice = WatchedRoomStore.ParsePrice(record.Price);
+                        if (previousPrice <= 0 && record.Samples.Count > 0)
+                            previousPrice = record.Samples[^1].Price;
+                        double newPrice = WatchedRoomStore.ParsePrice(match.Price);
+
+                        // 先判断这次是否真的触发了推送，再决定降价历史的“是否推送”状态。
+                        bool pushed = PriceAlertService.TryNotify(record, match.Price);
+
+                        if (previousPrice > 0 && newPrice > 0 && newPrice < previousPrice)
+                        {
+                            PriceDropStore.Add(new PriceDropRecord
+                            {
+                                HotelId = record.HotelId,
+                                HotelName = record.HotelName,
+                                RoomName = record.Name,
+                                CheckIn = record.CheckIn,
+                                CheckOut = record.CheckOut,
+                                OldPrice = previousPrice,
+                                NewPrice = newPrice,
+                                Pushed = pushed,
+                                Timestamp = DateTimeOffset.Now
+                            });
+                        }
+
+                        PriceSample? sample = null;
+                        if (AppSettings.RecordHistory)
+                            sample = WatchedRoomStore.AddSample(record, match.Price, DateTimeOffset.Now);
+                        else
+                            record.Price = match.Price;
+
+                        UpdateWatchedRoomVisual(record);
+
+                        if (pushed && sample is not null)
+                            sample.Pushed = true;
+
+                        anyUpdated = true;
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    if (PriceAlertService.IsSessionExpiredException(ex))
+                        anyAuthFailure = true;
+                    // 单家酒店查询失败不影响本轮其余酒店。
+                    Logger.Warn($"Price monitor refresh failed for hotelId={hotelId}", ex);
                 }
             }
 
-            WatchedRoomStore.Save();
-            RefreshChartForSelection();
+            if (anyAuthFailure && succeededGroups == 0)
+            {
+                await VerifySessionStillValidAsync(ct);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // 监控已关闭或退出时正常取消。
         }
         catch (Exception ex)
         {
@@ -1260,7 +2340,40 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         }
         finally
         {
+            if (anyUpdated)
+                WatchedRoomStore.Save();
+
+            // 无论本轮是否写入新点（如关闭记录历史或价格不变），刷新结束后都将图表视野回到最新的 8 个点。
+            RefreshChartForSelection();
+
+            if (ReferenceEquals(_monitorRefreshCts, cts))
+                _monitorRefreshCts = null;
+            cts.Dispose();
             _refreshing = false;
+            UpdateRefreshButtonVisualState();
+        }
+    }
+
+    /// <summary>监控整轮出现鉴权异常时，主动向账号资料接口校验一次，确认失效则触发登录过期提醒。</summary>
+    private static async Task VerifySessionStillValidAsync(CancellationToken ct)
+    {
+        try
+        {
+            CtripUserProfile? profile = await CtripProfileClient.GetProfileAsync(ct);
+            if (profile is null)
+                PriceAlertService.NotifySessionExpired("monitoring auth probe returned empty profile");
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex) when (PriceAlertService.IsSessionExpiredException(ex))
+        {
+            PriceAlertService.NotifySessionExpired(ex.Message);
+        }
+        catch (Exception)
+        {
+            // 网络波动等非鉴权错误不误报登录过期。
         }
     }
 
@@ -1271,17 +2384,17 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
             WatchedRoomsList.SelectedIndex = 0;
 
         if (WatchedRoomsList.SelectedItem is ListViewItem { Tag: WatchedRoomRecord record })
-            RoomPriceChart.SetData(record.Samples);
+            RoomPriceChart.SetData(WatchedRoomStore.GetSamplesSnapshot(record), record.ExpectedPrice);
     }
 
-    /// <summary>只有“已添加的房型”不为空时才能开启监控；列表变空时自动关闭并移除角标。</summary>
+    /// <summary>未登录或“已添加的房型”为空时禁用监控开关；条件不再满足时自动关闭并移除角标。</summary>
     private void UpdateMonitorToggleState()
     {
-        bool hasWatchedRooms = WatchedRoomsList.Items.Count > 0;
-        MonitorToggle.IsEnabled = hasWatchedRooms;
-        MonitorCardToggle.IsEnabled = hasWatchedRooms;   // 设置卡片里的开关同样要求先有房型
+        bool canMonitor = CtripSession.IsSignedIn && WatchedRoomsList.Items.Count > 0;
+        MonitorToggle.IsEnabled = canMonitor;
+        MonitorCardToggle.IsEnabled = canMonitor;   // 设置卡片里的开关同样要求已登录且先有房型
 
-        if (hasWatchedRooms || MonitorToggle.IsChecked != true) return;
+        if (canMonitor || MonitorToggle.IsChecked != true) return;
 
         MonitorToggle.IsChecked = false;
         ApplyMonitorState(enabled: false, showNotification: false);
@@ -1296,10 +2409,50 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         DateTime checkIn = sender.Date?.Date ?? DateTime.Today;
         CheckOutPicker.MinDate = new DateTimeOffset(checkIn.AddDays(1));
         if (CheckOutPicker.Date is DateTimeOffset checkOut && checkOut.Date <= checkIn)
-            CheckOutPicker.Date = null;
+        {
+            _suppressDateAutoFetch = true;
+            try
+            {
+                CheckOutPicker.Date = new DateTimeOffset(checkIn.AddDays(1));
+            }
+            finally
+            {
+                _suppressDateAutoFetch = false;
+            }
+        }
+
+        if (!_suppressDateAutoFetch && args.NewDate is not null)
+            TryAutoFetchForDateChange();
     }
 
-    private async void FetchButton_Click(object sender, RoutedEventArgs e)
+    private void CheckOutPicker_DateChanged(CalendarDatePicker sender, CalendarDatePickerDateChangedEventArgs args)
+    {
+        if (!_suppressDateAutoFetch && args.NewDate is not null)
+            TryAutoFetchForDateChange();
+    }
+
+    /// <summary>用户修改入住/离店日期后，若当前已填有效酒店 ID 且已登录，则自动重新拉取该日期房型数据。</summary>
+    private void TryAutoFetchForDateChange()
+    {
+        if (!IsLoaded || !CtripSession.IsSignedIn) return;
+
+        string hotelId = HotelIdBox.Text.Trim();
+        if (!UiHelpers.IsDigitsOnly(hotelId)) return;
+
+        DateTime today = DateTime.Today;
+        DateTime checkIn = CheckInPicker.Date?.Date ?? today;
+        DateTime checkOut = CheckOutPicker.Date?.Date ?? checkIn.AddDays(1);
+        if (checkIn < today || (checkOut - checkIn).Days < 1) return;
+
+        if (_queriedHotelId == hotelId && _queriedCheckIn == checkIn && _queriedCheckOut == checkOut && _rooms.Count > 0)
+            return;
+
+        _ = FetchRoomsAsync();
+    }
+
+    private void FetchButton_Click(object sender, RoutedEventArgs e) => _ = FetchRoomsAsync();
+
+    private async Task FetchRoomsAsync()
     {
         string hotelId = HotelIdBox.Text.Trim();
         if (!UiHelpers.IsDigitsOnly(hotelId))
@@ -1347,6 +2500,9 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
             IReadOnlyList<HotelRoom> rooms = await CtripHotelRoomClient.GetRoomsAsync(hotelId, checkIn, checkOut, currentRequest.Token);
             if (version != _queryVersion) return;
 
+            _queriedHotelId = hotelId;
+            _queriedCheckIn = checkIn;
+            _queriedCheckOut = checkOut;
             _rooms = new List<HotelRoom>(rooms);
             RebuildRoomCards();
 
@@ -1380,21 +2536,111 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
     {
         _offerButtons.Clear();
 
+        string hotelId = _queriedHotelId.Length > 0 ? _queriedHotelId : HotelIdBox.Text.Trim();
+        (DateTime checkIn, DateTime checkOut) = GetEffectiveQueriedStay();
+        string checkInText = checkIn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        string checkOutText = checkOut.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
         _groupItems = _rooms
             .GroupBy(room => string.IsNullOrWhiteSpace(room.Name) ? AppLanguage.Get("Price.UnknownRoom") : room.Name,
                      StringComparer.Ordinal)
-            .Select(group => new RoomGroupItem(
-                group.Key,
-                group.Select(room =>
-                {
-                    var offer = new RoomOfferItem(room);
-                    offer.SetWatched(_watchedRoomKeys.Contains(offer.Key));
-                    return offer;
-                }).ToList()))
+            .Select(group =>
+            {
+                List<RoomOfferItem> offers = group
+                    .Select(room =>
+                    {
+                        var offer = new RoomOfferItem(room, hotelId, checkInText, checkOutText);
+                        offer.SetWatched(_watchedRoomKeys.Contains(offer.Key));
+                        return offer;
+                    })
+                    .OrderBy(offer =>
+                    {
+                        double price = WatchedRoomStore.ParsePrice(offer.Room.Price);
+                        return price > 0 ? price : double.MaxValue;
+                    })
+                    .ToList();
+
+                return new RoomGroupItem(group.Key, offers);
+            })
             .ToList();
 
         DistributeCards();
+        StartPriorityRoomImageLoading(_groupItems);
+    }
+
+    /// <summary>
+    /// 两阶段优先加载图片：先等待所有房型的首图全部显示（带超时兜底），
+    /// 再按轮询顺序逐张补齐各房型的其余轮播图，避免后端图抢占带宽导致首图白屏。
+    /// </summary>
+    private void StartPriorityRoomImageLoading(IReadOnlyList<RoomGroupItem> groups)
+    {
+        _roomImageLoadCts?.Cancel();
+        _roomImageLoadCts?.Dispose();
+        _roomImageLoadCts = null;
+
+        if (groups.Count == 0) return;
+
+        var cts = new CancellationTokenSource();
+        _roomImageLoadCts = cts;
+        _ = LoadRoomImagesPriorityAsync(groups, cts.Token);
+    }
+
+    private async Task LoadRoomImagesPriorityAsync(IReadOnlyList<RoomGroupItem> groups, CancellationToken ct)
+    {
+        try
+        {
+            // 阶段 1：等待所有房型首图加载完成（最长等待 2.2 秒，防止个别慢图阻塞后续轮播图）。
+            using var firstStageTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            firstStageTimeout.CancelAfter(TimeSpan.FromMilliseconds(2200));
+            try
+            {
+                await Task.WhenAll(groups.Select(group => group.WaitForFirstImageAsync(firstStageTimeout.Token)));
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                // 超时后进入阶段 2，继续补齐其余轮播图。
+            }
+
+            if (ct.IsCancellationRequested) return;
+
+            // 阶段 2：按轮次（先所有房型的第 2 张，再第 3 张…）错峰补齐其余图片。
+            bool anyLoaded;
+            do
+            {
+                anyLoaded = false;
+                foreach (RoomGroupItem group in groups)
+                {
+                    if (ct.IsCancellationRequested) return;
+                    if (!group.HasRemainingImages) continue;
+
+                    var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    if (!DispatcherQueue.TryEnqueue(() => tcs.TrySetResult(group.TryLoadNextImage())))
+                        return;
+
+                    if (await tcs.Task)
+                    {
+                        anyLoaded = true;
+                        await Task.Delay(70, ct);
+                    }
+                }
+            }
+            while (anyLoaded && !ct.IsCancellationRequested);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private (DateTime CheckIn, DateTime CheckOut) GetEffectiveQueriedStay()
+    {
+        if (_queriedCheckIn != default && _queriedCheckOut > _queriedCheckIn)
+            return (_queriedCheckIn, _queriedCheckOut);
+
+        DateTime today = DateTime.Today;
+        DateTime checkIn = CheckInPicker.Date?.Date ?? today;
+        DateTime checkOut = CheckOutPicker.Date?.Date ?? checkIn.AddDays(1);
+        if (checkOut <= checkIn) checkOut = checkIn.AddDays(1);
+        return (checkIn, checkOut);
     }
 
     /// <summary>每张卡片里“添加”按钮的引用，按方案键索引，便于添加后同步置灰。</summary>
@@ -1404,6 +2650,19 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
     /// 一次性生成价格方案行。放在 Loaded 里而不是 ItemsControl，是为了让内容在展开动画前就完成布局，
     /// 避免动画先用空高度展开、随后才补上内容的闪烁。
     /// </summary>
+    private void RoomCardImage_Loaded(object sender, RoutedEventArgs e)
+    {
+        // 已解码/命中缓存的图直接显示，避免二次淡入闪烁；未就绪的图等待 ImageOpened 后平滑淡入。
+        if (sender is Image { Source: BitmapImage { PixelWidth: > 0 } } image)
+            image.Opacity = 1;
+    }
+
+    private void RoomCardImage_ImageOpened(object sender, RoutedEventArgs e)
+    {
+        if (sender is Image image)
+            image.Opacity = 1;
+    }
+
     private void RoomImageFlip_Loaded(object sender, RoutedEventArgs e)
     {
         if (sender is not FlipView flip) return;
@@ -1415,8 +2674,13 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
 
     private void RoomImageFlip_PointerEntered(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
     {
-        if (sender is FlipView flip)
-            DispatcherQueue.TryEnqueue(() => SetFlipViewButtonCorners(flip));
+        if (sender is not FlipView flip) return;
+
+        // 悬停到某张房型图集时立即补齐它的其余轮播图，无需等待全局后台队列轮到它。
+        if (flip.DataContext is RoomGroupItem group)
+            group.EnsureRemainingImagesLoaded();
+
+        DispatcherQueue.TryEnqueue(() => SetFlipViewButtonCorners(flip));
     }
 
     private static void SetFlipViewButtonCorners(DependencyObject root)
@@ -1459,67 +2723,89 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         if (host.Children.Count > 0) return;
         if (host.Tag is not IReadOnlyList<RoomOfferItem> offers) return;
 
+        var successBorderStyle = (Style)Resources["OfferTagSuccessBorderStyle"];
+        var neutralBorderStyle = (Style)Resources["OfferTagNeutralBorderStyle"];
+        var successTextStyle = (Style)Resources["OfferTagSuccessTextStyle"];
+        var primaryTextStyle = (Style)Resources["OfferTagPrimaryTextStyle"];
+        var mutedTextStyle = (Style)Resources["OfferTagMutedTextStyle"];
+        var detailTextStyle = (Style)Resources["OfferDetailTextStyle"];
+        var priceTextStyle = (Style)Resources["OfferPriceTextStyle"];
+        var rowContainerStyle = (Style)Resources["OfferRowContainerStyle"];
+
         for (int offerIndex = 0; offerIndex < offers.Count; offerIndex++)
         {
             RoomOfferItem offer = offers[offerIndex];
-            var row = new Grid { ColumnSpacing = 12, Padding = new Thickness(0, 6, 0, 6) };
+            var row = new Grid { ColumnSpacing = 12 };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 72 });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            // 价格列和按钮列固定宽度：不同方案的价格文本宽度不同时，“价格”仍从同一位置开始。
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(80) });
+            // 左侧：直接平铺展示核心权益胶囊标签 + 补充说明，不再二次折叠。
+            var infoPanel = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+            (List<(string Label, OfferTagTone Tone)> tags, List<string> notes) = ParseOfferPresentation(offer.Details);
 
-            // 用原生 Expander 代替 Reasoning：原生展开动画走 composition clip，不逐帧改布局。
-            var policy = new Expander
+            if (tags.Count > 0)
             {
-                Header = AppLanguage.Get("Price.PolicyDetails"),
-                IsExpanded = false,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Center,
-                MinHeight = 32,
-                Padding = new Thickness(0),
-                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
-                BorderThickness = new Thickness(0),
-                Content = new TextBlock
+                var tagWrap = new FlowWrapPanel { HorizontalSpacing = 6, VerticalSpacing = 6 };
+                foreach ((string label, OfferTagTone tone) in tags)
                 {
-                    Text = offer.Details,
-                    Style = (Style)Application.Current.Resources["BodyTextBlockStyle"],
-                    Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-                    TextWrapping = TextWrapping.Wrap,
-                    Margin = new Thickness(24, 2, 0, 4)
+                    var chip = new Border
+                    {
+                        Style = tone == OfferTagTone.Positive ? successBorderStyle : neutralBorderStyle,
+                        Child = new TextBlock
+                        {
+                            Text = label,
+                            Style = tone switch
+                            {
+                                OfferTagTone.Positive => successTextStyle,
+                                OfferTagTone.Muted => mutedTextStyle,
+                                _ => primaryTextStyle
+                            }
+                        }
+                    };
+                    tagWrap.Children.Add(chip);
                 }
-            };
-            policy.Resources["ExpanderHeaderPadding"] = new Thickness(0, 4, 8, 4);
-            policy.Resources["ExpanderHeaderBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-            policy.Resources["ExpanderHeaderBorderThickness"] = new Thickness(0);
-            // 去掉内容区的描边/浅色底，避免出现一圈“阴影”感。
-            policy.Resources["ExpanderContentDownBorderThickness"] = new Thickness(0);
-            policy.Resources["ExpanderContentUpBorderThickness"] = new Thickness(0);
-            policy.Resources["ExpanderContentBorderBrush"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-            policy.Resources["ExpanderContentBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-            row.Children.Add(policy);
 
+                infoPanel.Children.Add(tagWrap);
+            }
+
+            if (notes.Count > 0)
+            {
+                infoPanel.Children.Add(new TextBlock
+                {
+                    Text = string.Join(" · ", notes),
+                    Style = detailTextStyle
+                });
+            }
+            else if (tags.Count == 0)
+            {
+                infoPanel.Children.Add(new TextBlock
+                {
+                    Text = AppLanguage.Get("Price.PolicyDetails"),
+                    Style = detailTextStyle
+                });
+            }
+
+            row.Children.Add(infoPanel);
+
+            // 中右：等宽右对齐价格，去掉重复的“价格”字样。
             var price = new TextBlock
             {
-                Text = offer.PriceText,
-                Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
-                Foreground = (Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"],
-                VerticalAlignment = VerticalAlignment.Top,
-                HorizontalAlignment = HorizontalAlignment.Left,
-                TextAlignment = TextAlignment.Left,
-                Margin = new Thickness(0, 7, 0, 0)
+                Text = offer.Price,
+                Style = priceTextStyle
             };
+            Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(price, FontNumeralAlignment.Tabular);
             Grid.SetColumn(price, 1);
             row.Children.Add(price);
 
+            // 最右：添加 / 已添加 按钮。
             var button = new Button
             {
                 Content = offer.ButtonText,
                 IsEnabled = offer.IsEnabled,
                 Tag = offer.Room,
-                VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 3, 0, 0)
+                MinWidth = 68,
+                VerticalAlignment = VerticalAlignment.Center
             };
             button.Click += AddRoomToMonitor_Click;
             Grid.SetColumn(button, 2);
@@ -1533,14 +2819,96 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
 
             buttons.Add(button);
 
-            // 分隔线放进每一行的容器里，随行一起参与 Reposition 动画，不会单独跳位。
             host.Children.Add(new Border
             {
-                BorderBrush = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"],
+                Style = rowContainerStyle,
                 BorderThickness = new Thickness(0, 0, 0, offerIndex < offers.Count - 1 ? 1 : 0),
                 Child = row
             });
         }
+    }
+
+    private enum OfferTagTone
+    {
+        Positive,
+        Neutral,
+        Muted
+    }
+
+    /// <summary>
+    /// 将携程返回的房型详情串拆分为“关键权益/政策标签”和“补充说明文本”，
+    /// 让早餐、取消政策、支付方式等差异点一目了然，同时避免把冗长条款塞进胶囊。
+    /// </summary>
+    private static (List<(string Label, OfferTagTone Tone)> Tags, List<string> Notes) ParseOfferPresentation(string details)
+    {
+        var tags = new List<(string Label, OfferTagTone Tone)>();
+        var notes = new List<string>();
+        if (string.IsNullOrWhiteSpace(details)) return (tags, notes);
+
+        string[] parts = details.Split('·', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (string rawPart in parts)
+        {
+            if (string.IsNullOrWhiteSpace(rawPart)) continue;
+
+            // 拆分“标题：详细说明”（如“30分钟内免费取消：订单确认后30分钟内免费取消”）
+            string head = rawPart;
+            string tail = "";
+            int colonIdx = rawPart.IndexOf('：');
+            if (colonIdx < 0) colonIdx = rawPart.IndexOf(':');
+            if (colonIdx > 0 && colonIdx < rawPart.Length - 1)
+            {
+                head = rawPart[..colonIdx].Trim();
+                tail = rawPart[(colonIdx + 1)..].Trim();
+            }
+
+            bool isNegativeBreakfast = head.Contains("无早", StringComparison.Ordinal) ||
+                                       head.Contains("不含早", StringComparison.Ordinal);
+            bool isPositive = !isNegativeBreakfast && (
+                head.Contains("免费取消", StringComparison.Ordinal) ||
+                head.Contains("早餐", StringComparison.Ordinal) ||
+                head.Contains("含早", StringComparison.Ordinal) ||
+                head.Contains("赠", StringComparison.Ordinal) ||
+                head.Contains("特惠", StringComparison.Ordinal));
+            bool isMutedPolicy = isNegativeBreakfast ||
+                                 head.Contains("不可取消", StringComparison.Ordinal) ||
+                                 head.Contains("担保", StringComparison.Ordinal) ||
+                                 head.Contains("押金", StringComparison.Ordinal);
+            bool isPaymentOrKey = head.Contains("在线付", StringComparison.Ordinal) ||
+                                  head.Contains("到店付", StringComparison.Ordinal) ||
+                                  head.Contains("预付", StringComparison.Ordinal) ||
+                                  head.Contains("取消", StringComparison.Ordinal);
+
+            if ((isPositive || isMutedPolicy || isPaymentOrKey) && head.Length <= 16)
+            {
+                OfferTagTone tone = isPositive
+                    ? OfferTagTone.Positive
+                    : (isMutedPolicy ? OfferTagTone.Muted : OfferTagTone.Neutral);
+                if (!tags.Any(t => string.Equals(t.Label, head, StringComparison.Ordinal)))
+                    tags.Add((head, tone));
+
+                if (tail.Length > 0 && !string.Equals(tail, head, StringComparison.Ordinal))
+                    notes.Add(tail);
+            }
+            else
+            {
+                notes.Add(rawPart);
+            }
+        }
+
+        // 若没有命中的权益标签，把前两条短规格提为中性胶囊，保持行结构一致。
+        if (tags.Count == 0 && notes.Count > 0)
+        {
+            for (int i = notes.Count - 1; i >= 0; i--)
+            {
+                if (notes[i].Length <= 12 && tags.Count < 2)
+                {
+                    tags.Insert(0, (notes[i], OfferTagTone.Neutral));
+                    notes.RemoveAt(i);
+                }
+            }
+        }
+
+        return (tags, notes);
     }
 
     /// <summary>把某个方案对应的所有“添加”按钮同步为已添加状态。</summary>
@@ -1559,7 +2927,15 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
     {
         if (sender is not Button { Tag: HotelRoom room } button) return;
 
-        string key = RoomOfferItem.BuildKey(room);
+        string hotelId = _queriedHotelId.Length > 0 ? _queriedHotelId : HotelIdBox.Text.Trim();
+        string hotelName = _selectedHotelId == hotelId ? _selectedHotelName : "";
+
+        // 记录本次查询对应的入住/退房日期，列表中与推送、降价历史都会带上这条日期信息。
+        (DateTime checkIn, DateTime checkOut) = GetEffectiveQueriedStay();
+        string checkInText = checkIn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        string checkOutText = checkOut.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+        string key = RoomOfferItem.BuildKey(hotelId, checkInText, checkOutText, room);
         if (!_watchedRoomKeys.Add(key)) return;
 
         // 同一房型的其它价格方案同步变成“已添加”。
@@ -1573,9 +2949,7 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
 
         _ = button;
 
-        string hotelId = HotelIdBox.Text.Trim();
-        string hotelName = _selectedHotelId == hotelId ? _selectedHotelName : "";
-        WatchedRoomRecord record = WatchedRoomStore.Add(room, hotelId, hotelName);
+        WatchedRoomRecord record = WatchedRoomStore.Add(room, hotelId, hotelName, checkIn, checkOut);
         _watchedRoomKeys.Add(record.Key);
 
         WatchedRoomsList.Items.Add(CreateWatchedRoomItem(record));
@@ -1583,12 +2957,17 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         WatchedRoomsList.SelectedIndex = WatchedRoomsList.Items.Count - 1;
         UpdateMonitorToggleState();
         UpdateRemoveButtonState();
+
+        string roomDisplay = record.Name.Length > 0 ? record.Name : AppLanguage.Get("Price.UnknownRoom");
+        ShowGrowl("Price.RoomAddedTitle", "Price.RoomAddedMessage", InfoBarSeverity.Success, roomDisplay);
     }
 
     private ListViewItem CreateWatchedRoomItem(WatchedRoomRecord record)
     {
-        var content = new StackPanel { Spacing = 4, Margin = new Thickness(8, 4, 8, 4) };
-        content.Children.Add(new TextBlock
+        // 左侧：房型名 + 酒店/日期副标题；右侧：价格 + 目标/达标状态徽章。
+        var left = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+
+        left.Children.Add(new TextBlock
         {
             Text = record.Name.Length > 0 ? record.Name : AppLanguage.Get("Price.UnknownRoom"),
             Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
@@ -1596,18 +2975,126 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
             MaxLines = 2
         });
 
+        var subtitleBlock = new TextBlock
+        {
+            Style = (Style)Resources["WatchedSubtitleTextStyle"]
+        };
+        left.Children.Add(subtitleBlock);
+
         var priceBlock = new TextBlock
         {
-            Text = record.Price.Length > 0 ? record.Price : AppLanguage.Get("Price.PriceUnavailable"),
-            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+            Style = (Style)Resources["WatchedPriceTextStyle"]
+        };
+        Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(priceBlock, FontNumeralAlignment.Tabular);
+
+        var badgeText = new TextBlock
+        {
+            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"]
+        };
+        Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(badgeText, FontNumeralAlignment.Tabular);
+
+        var badge = new Border
+        {
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(8, 2, 8, 2),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            BackgroundTransition = new BrushTransition { Duration = TimeSpan.FromMilliseconds(250) },
+            Child = badgeText
         };
 
-        content.Children.Add(priceBlock);
-        _priceBlocks[record.Key] = priceBlock;
+        var right = new StackPanel
+        {
+            Spacing = 3,
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(12, 0, 0, 0)
+        };
+        right.Children.Add(priceBlock);
+        right.Children.Add(badge);
 
-        return new ListViewItem { Content = content, Tag = record };
+        var grid = new Grid { Margin = new Thickness(6, 4, 6, 4), ColumnSpacing = 8 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.Children.Add(left);
+        Grid.SetColumn(right, 1);
+        grid.Children.Add(right);
+
+        _watchedRowVisuals[record.Key] = (subtitleBlock, priceBlock, badge, badgeText);
+        UpdateWatchedRoomVisual(record);
+
+        return new ListViewItem { Content = grid, Tag = record };
     }
+
+    private void UpdateWatchedRoomVisual(WatchedRoomRecord record)
+    {
+        if (!_watchedRowVisuals.TryGetValue(record.Key, out var visual)) return;
+
+        string stay = FormatStay(record.CheckIn, record.CheckOut);
+        string hotel = record.HotelName.Trim();
+        string subtitle = (hotel.Length > 0, stay.Length > 0) switch
+        {
+            (true, true) => $"{hotel} · {stay}",
+            (true, false) => hotel,
+            (false, true) => stay,
+            _ => ""
+        };
+        visual.Subtitle.Text = subtitle;
+        visual.Subtitle.Visibility = subtitle.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        visual.Price.Text = record.Price.Length > 0 ? record.Price : AppLanguage.Get("Price.PriceUnavailable");
+
+        double current = WatchedRoomStore.ParsePrice(record.Price);
+        if (current <= 0 && record.Samples.Count > 0)
+            current = record.Samples[^1].Price;
+
+        if (record.ExpectedPrice > 0)
+        {
+            bool reached = current > 0 && current <= record.ExpectedPrice;
+            visual.BadgeText.Text = reached
+                ? AppLanguage.Get("Price.BadgeReached")
+                : AppLanguage.Format("Price.BadgeTarget", record.ExpectedPrice.ToString("0.##", CultureInfo.InvariantCulture));
+            visual.Badge.Background = GetThemeBrush(reached ? "SystemFillColorSuccessBackgroundBrush" : "ControlFillColorDefaultBrush")
+                ?? new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            visual.BadgeText.Foreground = GetThemeBrush(reached ? "SystemFillColorSuccessBrush" : "TextFillColorSecondaryBrush")
+                ?? new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            visual.Badge.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            visual.Badge.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void RefreshAllWatchedRoomVisuals()
+    {
+        foreach (object item in WatchedRoomsList.Items)
+        {
+            if (item is ListViewItem { Tag: WatchedRoomRecord record })
+                UpdateWatchedRoomVisual(record);
+        }
+    }
+
+    /// <summary>把记录里的入住/退房日期格式化成列表与历史里显示的文本。</summary>
+    private static string FormatStay(string checkIn, string checkOut)
+    {
+        if (checkIn.Length == 0 || checkOut.Length == 0) return "";
+
+        return AppLanguage.Format(
+            "Price.StayRange",
+            ShortStayDate(checkIn),
+            ShortStayDate(checkOut));
+    }
+
+    private static string ShortStayDate(string value) =>
+        DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime date)
+            ? date.ToString("MM-dd", CultureInfo.CurrentCulture)
+            : value;
+
+    /// <summary>解析记录中的 yyyy-MM-dd 日期；失败时返回 null。</summary>
+    private static DateTime? ParseStayDate(string value) =>
+        DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime date)
+            ? date.Date
+            : null;
 
     /// <summary>移除当前选中的房型：从列表、去重集合与卡片按钮状态里一并撤销。</summary>
     private void RemoveWatchedRoom_Click(object sender, RoutedEventArgs e)
@@ -1616,7 +3103,7 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
 
         string key = record.Key;
         _watchedRoomKeys.Remove(key);
-        _priceBlocks.Remove(key);
+        _watchedRowVisuals.Remove(key);
         WatchedRoomStore.Remove(key);
 
         // 对应房型的所有价格方案按钮恢复成“添加”。
@@ -1643,8 +3130,7 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
     {
         if (WatchedRoomsList.SelectedItem is not ListViewItem { Tag: WatchedRoomRecord record }) return;
 
-        record.Samples.Clear();
-        WatchedRoomStore.Save();
+        WatchedRoomStore.ClearSamples(record);
         RefreshChartForSelection();
     }
 
@@ -1654,6 +3140,7 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
         bool hasSelection = WatchedRoomsList.SelectedItem is ListViewItem;
         RemoveWatchedRoomButton.IsEnabled = hasSelection;
         ClearWatchedRoomDataButton.IsEnabled = hasSelection;
+        UpdateRefreshButtonVisualState();
     }
 
     private void WatchedRoomsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1663,7 +3150,7 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
 
         if (WatchedRoomsList.SelectedItem is ListViewItem { Tag: WatchedRoomRecord record })
         {
-            RoomPriceChart.SetData(record.Samples);
+            RoomPriceChart.SetData(WatchedRoomStore.GetSamplesSnapshot(record), record.ExpectedPrice);
             RoomPriceChart.Visibility = Visibility.Visible;
             MonitorEmptyState.Visibility = Visibility.Collapsed;
         }
@@ -1714,7 +3201,23 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
             ? Visibility.Collapsed
             : Visibility.Visible;
 
+        if ((loading || !hasRooms) && RoomScrollViewer.VerticalOffset > 0)
+            RoomScrollViewer.ChangeView(null, 0, null, disableAnimation: true);
+
+        UpdateQueryScrollInset();
         QueueOverlayLayout();
+    }
+
+    private void RoomCard_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is UIElement card)
+            card.Translation = new Vector3(0, -2, card.Translation.Z);
+    }
+
+    private void RoomCard_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is UIElement card)
+            card.Translation = new Vector3(0, 0, card.Translation.Z);
     }
 }
 

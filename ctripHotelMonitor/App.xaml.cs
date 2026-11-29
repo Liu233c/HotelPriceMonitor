@@ -39,8 +39,10 @@ namespace ctripHotelMonitor
         {
             try
             {
+#if DEBUG
                 if (Environment.GetEnvironmentVariable("CTRIP_TEST_STARTUP_FAILURE") == "1")
                     throw new InvalidOperationException("启动测试：外层异常", new InvalidOperationException("启动测试：内层异常"));
+#endif
 
                 // 尽早接管未处理异常：记录完整日志并弹窗提示用户到 GitHub 上报。
                 ErrorReporter.Install(this);
@@ -188,7 +190,10 @@ namespace ctripHotelMonitor
         [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
 
-        /// <summary>把主窗口唤到前台（与示例一致，用 CsWin32 生成的 SwitchToThisWindow）。</summary>
+        [DllImport("user32.dll")]
+        private static extern void SwitchToThisWindow(IntPtr hWnd, [MarshalAs(UnmanagedType.Bool)] bool turnOn);
+
+        /// <summary>把主窗口唤到前台。</summary>
         public static void ToForeground()
         {
             if (_window is null) return;
@@ -196,8 +201,9 @@ namespace ctripHotelMonitor
             _window.DispatcherQueue.TryEnqueue(() =>
             {
                 _window.Activate();
-                Windows.Win32.Foundation.HWND hwnd = (Windows.Win32.Foundation.HWND)WinRT.Interop.WindowNative.GetWindowHandle(_window);
-                Windows.Win32.PInvoke.SwitchToThisWindow(hwnd, true);
+                IntPtr hwnd = WinRT.Interop.WindowNative.GetWindowHandle(_window);
+                if (hwnd != IntPtr.Zero)
+                    SwitchToThisWindow(hwnd, true);
             });
         }
     }

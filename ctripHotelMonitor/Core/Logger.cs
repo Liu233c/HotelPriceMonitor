@@ -41,7 +41,7 @@ internal enum LogLevel
     None
 }
 
-internal static class Logger
+internal static partial class Logger
 {
     private const int RetentionDays = 14;
     private const long MaxFileSizeBytes = 5 * 1024 * 1024;
@@ -54,17 +54,18 @@ internal static class Logger
 
     private static readonly object Gate = new();
 
-    // Sanitize exception text and diagnostics before they are persisted or copied into a report.
-    private static readonly Regex SensitiveHeaderRegex = new(
-        @"(?im)^(?<key>Authorization|Cookie|Set-Cookie)\s*:\s*[^\r\n]*",
-        RegexOptions.Compiled);
-    private static readonly Regex SensitiveJsonRegex = new(
-        @"""(?<prefix>(?:password|passwd|token|secret|cookie|authorization|access_token|refresh_token|api[_-]?key|client[_-]?secret|signature|guid)""\s*:\s*)""(?:\\.|[^""\\])*""",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
-    private static readonly Regex SensitivePairRegex = new(
-        @"(?<key>\b(?:password|passwd|token|secret|access_token|refresh_token|api[_-]?key|client[_-]?secret|signature|guid)\b)(?<separator>\s*[:=]\s*)(?<value>[^\s,;&}\]]+)",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    // 使用源生成正则，在 Native AOT 下零 JIT/反射开销。
+    [GeneratedRegex(@"(?im)^(?<key>Authorization|Cookie|Set-Cookie)\s*:\s*[^\r\n]*")]
+    private static partial Regex SensitiveHeaderRegex();
 
+    [GeneratedRegex(@"""(?<prefix>(?:password|passwd|token|secret|cookie|authorization|access_token|refresh_token|api[_-]?key|client[_-]?secret|signature|guid)""\s*:\s*)""(?:\\.|[^""\\])*""", RegexOptions.IgnoreCase)]
+    private static partial Regex SensitiveJsonRegex();
+
+    [GeneratedRegex(@"(?<key>\b(?:password|passwd|token|secret|access_token|refresh_token|api[_-]?key|client[_-]?secret|signature|guid)\b)(?<separator>\s*[:=]\s*)(?<value>[^\s,;&}\]]+)", RegexOptions.IgnoreCase)]
+    private static partial Regex SensitivePairRegex();
+
+    private static string _cachedLevelText = "";
+    private static LogLevel _cachedLevel = LogLevel.Info;
     private static string _errorLogStamp = "";
     private static int _errorLogIndex;
     private static string? _sessionLogPath;
@@ -170,7 +171,20 @@ internal static class Logger
     public static string AppVersion => GetAppVersion();
 
     /// <summary>当前最低持久化日志级别；由 AppSettings 保存，默认 Info。</summary>
-    public static LogLevel MinimumLevel => ParseMinimumLevel(AppSettings.LoggingLevel);
+    public static LogLevel MinimumLevel
+    {
+        get
+        {
+            string current = AppSettings.LoggingLevel;
+            if (!ReferenceEquals(current, _cachedLevelText) &&
+                !string.Equals(current, _cachedLevelText, StringComparison.Ordinal))
+            {
+                _cachedLevel = ParseMinimumLevel(current);
+                _cachedLevelText = current;
+            }
+            return _cachedLevel;
+        }
+    }
 
     /// <summary>
     /// 记录正常运行信息（INFO），写入本次运行的整程序日志。
@@ -366,7 +380,7 @@ internal static class Logger
         try
         {
             Directory.CreateDirectory(DirectoryPath);
-            File.WriteAllText(PendingCrashPath, Sanitize(report), new UTF8Encoding(false));
+            File.WriteAllText(PendingCrashPath, Sanitize(report), Utf8NoBom);
         }
         catch (Exception)
         {
@@ -493,11 +507,11 @@ internal static class Logger
     {
         if (string.IsNullOrEmpty(value)) return value ?? "";
 
-        string sanitized = SensitiveHeaderRegex.Replace(value, match =>
+        string sanitized = SensitiveHeaderRegex().Replace(value, match =>
             $"{match.Groups["key"].Value}: [REDACTED]");
-        sanitized = SensitiveJsonRegex.Replace(sanitized, match =>
+        sanitized = SensitiveJsonRegex().Replace(sanitized, match =>
             $"{match.Groups["prefix"].Value}\"[REDACTED]\"");
-        return SensitivePairRegex.Replace(sanitized, match =>
+        return SensitivePairRegex().Replace(sanitized, match =>
             $"{match.Groups["key"].Value}{match.Groups["separator"].Value}[REDACTED]");
     }
 

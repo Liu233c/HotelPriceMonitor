@@ -1,7 +1,10 @@
 using ctripHotelMonitor.Core;
+using Microsoft.UI.Xaml.Controls;
 using System;
 using System.Globalization;
 using System.IO;
+using System.Net;
+using System.Net.Http;
 using System.Threading.Tasks;
 using Windows.Media.Core;
 using Windows.Media.Playback;
@@ -9,13 +12,90 @@ using Windows.Media.Playback;
 namespace ctripHotelMonitor.Push;
 
 /// <summary>
-/// 价格达标提醒：判断“新价格低于预期价”，再分发到 Windows 系统通知 / 提示音 / Gotify。
-/// 同一价格只提醒一次；价格继续下降时会再次提醒，避免每轮刷新都重复弹窗。
+/// 价格达标与登录态过期提醒：分发到 Windows 系统通知 / 提示音 / Gotify / 应用内浮层。
+/// 同一价格只提醒一次；登录态过期每次失效周期仅主动提醒一次，重新登录后自动重置。
 /// </summary>
 internal static class PriceAlertService
 {
     private static readonly object SoundGate = new();
+    private static readonly object SessionAlertGate = new();
     private static MediaPlayer? _soundPlayer;
+    private static bool _sessionExpiredNotified;
+
+    /// <summary>重新登录或手动退出登录后重置登录过期提醒状态。</summary>
+    public static void ResetSessionExpiredNotice()
+    {
+        lock (SessionAlertGate)
+            _sessionExpiredNotified = false;
+    }
+
+    /// <summary>判断异常是否明确指示携程登录态已失效（HTTP 401 或接口返回登录过期业务错误）。</summary>
+    public static bool IsSessionExpiredException(Exception exception)
+    {
+        if (exception is HttpRequestException { StatusCode: HttpStatusCode.Unauthorized })
+            return true;
+
+        if (exception is InvalidOperationException && !string.IsNullOrWhiteSpace(exception.Message))
+        {
+            string msg = exception.Message;
+            return msg.Contains("未登录", StringComparison.OrdinalIgnoreCase) ||
+                   msg.Contains("登录已过期", StringComparison.OrdinalIgnoreCase) ||
+                   msg.Contains("登录失效", StringComparison.OrdinalIgnoreCase) ||
+                   msg.Contains("请先登录", StringComparison.OrdinalIgnoreCase) ||
+                   msg.Contains("重新登录", StringComparison.OrdinalIgnoreCase) ||
+                   msg.Contains("unauthorized", StringComparison.OrdinalIgnoreCase) ||
+                   msg.Contains("not login", StringComparison.OrdinalIgnoreCase) ||
+                   msg.Contains("login expired", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 携程登录态过期主动提醒：同一失效周期仅触发一次，同时发送应用内提示、系统通知（含“前往登录”按钮）、
+    /// 提示音、Gotify 与任务栏未读角标。
+    /// </summary>
+    public static bool NotifySessionExpired(string? reason = null)
+    {
+        lock (SessionAlertGate)
+        {
+            if (_sessionExpiredNotified)
+                return false;
+            _sessionExpiredNotified = true;
+        }
+
+        Logger.Warn(string.IsNullOrWhiteSpace(reason)
+            ? "Ctrip session expired; notifying user."
+            : $"Ctrip session expired ({reason}); notifying user.");
+
+        string title = AppLanguage.Get("Push.SessionExpiredTitle");
+        string message = AppLanguage.Get("Push.SessionExpiredMessage");
+
+        if (App.MainWindowInstance is MainWindow mainWindow)
+        {
+            mainWindow.DispatcherQueue.TryEnqueue(mainWindow.ShowSessionExpiredDialog);
+        }
+
+        bool toastEnabled = AppSettings.SystemNotificationEnabled;
+        bool soundEnabled = !string.IsNullOrEmpty(AppSettings.AlertSoundPath) && File.Exists(AppSettings.AlertSoundPath);
+        bool gotifyEnabled = AppSettings.GotifyNotificationEnabled &&
+                             AppSettings.GotifyToken.Length > 0 &&
+                             GotifyPushClient.TryCreateMessageUri(AppSettings.GotifyServerUrl, out _);
+
+        if (toastEnabled)
+        {
+            if (!App.Notifications.IsAvailable) App.Notifications.Init();
+            if (App.Notifications.IsAvailable)
+                AppToast.SendSessionExpiredToast(title, message);
+        }
+
+        if (soundEnabled) PlayAlertSound();
+
+        if (gotifyEnabled) _ = SendGotifyAsync(title, message);
+
+        TaskbarBadgeService.OnPushSent();
+        return true;
+    }
 
     /// <summary>
     /// 需要提醒时立即分发，并返回是否真的发出了提醒。
@@ -49,10 +129,15 @@ internal static class PriceAlertService
         string hotel = HotelDisplayName(record);
         string priceDisplay = priceText.Trim();
         string title = AppLanguage.Get("Push.AlertTitle");
+        string notSet = AppLanguage.Get("Common.NotSet");
+        string stayIn = record.CheckIn.Length > 0 ? record.CheckIn : notSet;
+        string stayOut = record.CheckOut.Length > 0 ? record.CheckOut : notSet;
         string message = AppLanguage.Format(
             "Push.AlertMessage",
             hotel,
             record.Name,
+            stayIn,
+            stayOut,
             priceDisplay,
             record.ExpectedPrice.ToString("0.##", CultureInfo.InvariantCulture));
 
@@ -68,6 +153,7 @@ internal static class PriceAlertService
 
         if (gotifyEnabled) _ = SendGotifyAsync(title, message);
 
+        TaskbarBadgeService.OnPushSent();
         return true;
     }
 
@@ -77,7 +163,8 @@ internal static class PriceAlertService
             ? record.HotelName
             : AppLanguage.Format("Push.AlertHotelFallback", record.HotelId);
 
-    private static void PlayAlertSound()
+    /// <summary>播放设置里选择的提示音（供价格提醒与推送测试页共用）。</summary>
+    public static void PlayAlertSound()
     {
         string path = AppSettings.AlertSoundPath;
         if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
@@ -94,6 +181,16 @@ internal static class PriceAlertService
         catch (Exception)
         {
             // 音频设备不可用等情况下静默失败，不影响监控。
+        }
+    }
+
+    /// <summary>释放全局提示音播放器（重置提示音或应用退出时调用）。</summary>
+    public static void DisposeSoundPlayer()
+    {
+        lock (SoundGate)
+        {
+            try { _soundPlayer?.Dispose(); } catch (Exception) { }
+            _soundPlayer = null;
         }
     }
 

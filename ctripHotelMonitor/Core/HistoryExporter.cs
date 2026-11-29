@@ -42,7 +42,7 @@ internal static class HistoryExporter
 
         foreach (WatchedRoomRecord record in WatchedRoomStore.Rooms)
         {
-            foreach (PriceSample sample in record.Samples)
+            foreach (PriceSample sample in WatchedRoomStore.GetSamplesSnapshot(record))
             {
                 rows.Add(new HistoryRow
                 {

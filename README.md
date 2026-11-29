@@ -269,7 +269,7 @@ ctripHotelMonitor/
 | --- | --- |
 | [.NET 10](https://dotnet.microsoft.com/) | 运行时与基础库 |
 | [WinUI 3 / Windows App SDK](https://learn.microsoft.com/windows/apps/winui/winui3/) | 桌面 UI 与窗口管理 |
-| [DevWinUI](https://github.com/ghost1372/DevWinUI) | SettingsCard、Growl、SystemTrayIcon 等控件 |
+| 本地自研 WinUI 控件（`Controls/`） | SettingsCard、Card、ElementGroup、SelectorBarSegmented、Growl、SystemTrayIcon |
 | [LiveCharts2](https://github.com/beto-rodriguez/LiveCharts2) | 价格曲线 |
 | [CommunityToolkit DataGrid](https://github.com/CommunityToolkit/WindowsCommunityToolkit) | 降价历史表格 |
 | [Microsoft Edge WebView2](https://learn.microsoft.com/microsoft-edge/webview2/) | 携程登录与浏览器数据 |

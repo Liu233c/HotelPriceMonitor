@@ -7,7 +7,7 @@
     <AssemblyName>HotelPriceMonitor</AssemblyName>
     <AppxPackageName>HotelPriceMonitor</AppxPackageName>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
-    <Version>1.1.2</Version>
+    <Version>1.2.8</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
     <Platforms>x86;x64;ARM64</Platforms>
@@ -15,12 +15,13 @@
     <PublishProfile>win-$(Platform).pubxml</PublishProfile>
     <UseWinUI>true</UseWinUI>
     <WindowsPackageType Condition="'$(PackageBuild)' != 'true'">None</WindowsPackageType>
-    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <WindowsAppSDKSelfContained Condition="'$(WindowsAppSDKSelfContained)' == ''">true</WindowsAppSDKSelfContained>
     <WinUISDKReferences>false</WinUISDKReferences>
     <EnableMsixTooling>true</EnableMsixTooling>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <DefaultLanguage>en-US</DefaultLanguage>
+    <SatelliteResourceLanguages>en-US;zh-CN</SatelliteResourceLanguages>
     <NoWarn>$(NoWarn);CS8305</NoWarn>
 
   </PropertyGroup>
@@ -34,19 +35,10 @@
     <AppxBundle>Never</AppxBundle>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(PublishAot)' == 'true' or '$(PublishTrimmed)' == 'true'">
-    <TrimmerRootAssembly Include="HotelPriceMonitor" />
-    <TrimmerRootAssembly Include="Microsoft.WinUI" />
-    <TrimmerRootAssembly Include="DevWinUI" />
-    <TrimmerRootAssembly Include="DevWinUI.Base" />
-  </ItemGroup>
+  <!-- 仅在确实遇到特定反射组件缺失时才添加 TrimmerRootAssembly；WinUI 3 2.7 / CsWinRT 已内置完整 AOT 注解，无需整包保留 Microsoft.WinUI -->
 
   <ItemGroup>
     <EmbeddedResource Include="Assets\AppIcon.ico" LogicalName="ctripHotelMonitor.TrayIcon.ico" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Page Remove="Pages\SelectorPanelPage.xaml" />
   </ItemGroup>
 
   <ItemGroup>
@@ -57,8 +49,26 @@
     <Content Include="Assets\Square150x150Logo.scale-200.png" />
     <Content Include="Assets\Square150x150Logo.png" />
     <Content Include="Assets\Square44x44Logo.scale-200.png" />
+    <Content Include="Assets\Square44x44Logo.scale-400.png" />
     <Content Include="Assets\Square44x44Logo.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-16.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-24.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-32.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-36.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-40.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-48.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-64.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-96.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-256.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-16_altform-unplated.png" />
     <Content Include="Assets\Square44x44Logo.targetsize-24_altform-unplated.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-32_altform-unplated.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-36_altform-unplated.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-40_altform-unplated.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-48_altform-unplated.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-64_altform-unplated.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-96_altform-unplated.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-256_altform-unplated.png" />
     <Content Include="Assets\StoreLogo.png" />
     <Content Include="Assets\Wide310x150Logo.scale-200.png" />
     <Content Include="Assets\Wide310x150Logo.png" />
@@ -84,22 +94,20 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2957" />
     <!-- 通知实现参照官方示例 CsUnpackagedAppNotifications -->
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.6.5" />
-    <PackageReference Include="System.Security.Permissions" Version="8.0.0" />
-    <PackageReference Include="Microsoft.Windows.CsWin32" Version="0.3.367">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
-    <PackageReference Include="DevWinUI" Version="10.9.1" />
-    <PackageReference Include="LiveChartsCore.SkiaSharpView.WinUI" Version="2.0.5" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
+    <!--
+      显式排除 Windows App SDK 中本应用未使用的 AI / ML / Search 模块，
+      避免带入 onnxruntime.dll、DirectML.dll、Microsoft.Windows.AI.*、Workloads、SemanticIndex、NPUDetect 等冗余组件。
+    -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.AI" Version="2.7.0" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.ML" Version="2.7.0" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Search" Version="2.7.0" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Windows.AI.MachineLearning" Version="2.5.96" ExcludeAssets="all" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
     <None Update="Assets\Comment.png">
       <Pack>True</Pack>
       <PackagePath>\</PackagePath>
-    </None>
-    <None Update="Pages\SelectorPanelPage.xaml">
-      <Generator>MSBuild:Compile</Generator>
     </None>
   </ItemGroup>
 
@@ -112,53 +120,66 @@
     <HasPackageAndPublishMenu>true</HasPackageAndPublishMenu>
   </PropertyGroup>
 
-  <!-- Publish Properties -->
+  <!-- Publish & Native AOT Properties（使用小写 true/false 匹配 MSIX targets 条件判断） -->
   <PropertyGroup>
-    <PublishReadyToRun Condition="'$(Configuration)' == 'Debug'">False</PublishReadyToRun>
-    <PublishReadyToRun Condition="'$(Configuration)' != 'Debug' and '$(PackageBuild)' != 'true'">True</PublishReadyToRun>
-    <!--
-      WinUI 3 的 XAML 运行时需要完整的 WinRT 类型元数据与类型转换器（例如把
-      ResourceDictionary.Source 的字符串转换成 Windows.Foundation.Uri）。
-      IL 裁剪会删掉这些只有 XAML 解析器才会用到的类型，表现为部分机器启动时抛
-      XamlParseException，或被包装成 TypeInitializationException（见
-      https://github.com/microsoft/microsoft-ui-xaml/issues/10020）。
-      Native AOT 会隐式开启裁剪，同样不安全。
-      因此默认关闭裁剪与 AOT；如确需尝试，请显式传 -p:PublishTrimmed=true -p:PublishAot=true
-      并在多台未安装开发环境的机器上验证。
-    -->
-    <PublishTrimmed>False</PublishTrimmed>
-    <PublishAot Condition="'$(PublishAot)' == ''">False</PublishAot>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <PublishAot Condition="'$(PublishAot)' == '' and '$(Configuration)' == 'Release'">true</PublishAot>
+    <PublishAot Condition="'$(PublishAot)' == ''">false</PublishAot>
+    <PublishTrimmed Condition="'$(PublishAot)' == 'true'">true</PublishTrimmed>
+    <PublishTrimmed Condition="'$(PublishTrimmed)' == ''">false</PublishTrimmed>
     <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
-    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
     <PackageIcon>Comment.png</PackageIcon>
   </PropertyGroup>
 
-  <!-- MSIX 打包走普通发布参数：不启用 R2R/裁剪/AOT，避免打包发布步骤失败 -->
-  <PropertyGroup Condition="'$(PackageBuild)' == 'true'">
-    <PublishReadyToRun>false</PublishReadyToRun>
-    <PublishTrimmed>false</PublishTrimmed>
-    <PublishAot>false</PublishAot>
-    <PublishProfile></PublishProfile>
+  <!-- Native AOT 性能与体积优化（仅 Release AOT 启用） -->
+  <PropertyGroup Condition="'$(PublishAot)' == 'true'">
+    <OptimizationPreference>Size</OptimizationPreference>
+    <IlcOptimizationPreference>Size</IlcOptimizationPreference>
+    <IlcFoldIdenticalMethodBodies>true</IlcFoldIdenticalMethodBodies>
+    <EventSourceSupport>false</EventSourceSupport>
+    <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
+    <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
+    <DebuggerSupport>false</DebuggerSupport>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <EnableUnsafeBinaryFormatterSerialization>false</EnableUnsafeBinaryFormatterSerialization>
+    <AutoreleasePoolSupport>false</AutoreleasePoolSupport>
+    <StripSymbols Condition="'$(PackageBuild)' != 'true'">true</StripSymbols>
   </PropertyGroup>
 
-  <Target Name="RemoveAiMlFromMsixPayload" BeforeTargets="_ComputeAppxPackagePayload;_GenerateAppxPackage" Condition="'$(PackageBuild)' == 'true'">
+  <!-- MSIX 打包（Release 下同样启用 Native AOT；保留 CopyLocalFilesOutputGroup 让 MakePri 合并 WinUI/WinAppSDK .pri，WinAppSdkRemoveLinkedFilesFromPayload 会自动剔除托管 AOT 中间程序集） -->
+  <PropertyGroup Condition="'$(PackageBuild)' == 'true'">
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <PublishProfile></PublishProfile>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(PackageBuild)' == 'true' and '$(PublishAot)' == 'true'">
+    <IncludeDebugSymbolsProjectOutputGroup>false</IncludeDebugSymbolsProjectOutputGroup>
+  </PropertyGroup>
+
+  <!-- 发布文件夹时剔除原生 NuGet 附带的 *.pdb 以及应用未使用的多语言 .mui 目录（仅保留 en-US / zh-CN） -->
+  <Target Name="StripUnusedPayloadFromPublish" AfterTargets="ComputeFilesToPublish">
     <ItemGroup>
-      <AiMlPayload Include="$(OutDir)onnxruntime.dll" />
-      <AiMlPayload Include="$(OutDir)DirectML.dll" />
-      <AiMlPayload Include="$(OutDir)Microsoft.Asg.SemanticIndex.AiFabric.Compatibility.dll" />
-      <AiMlPayload Include="$(OutDir)Microsoft.Windows.AI.*.dll" />
-      <AiMlPayload Include="$(OutDir)Microsoft.Windows.Search.dll" />
-      <AiMlPayload Include="$(OutDir)Microsoft.Windows.Workloads*.dll" />
-      <AiMlPayload Include="$(OutDir)NPUDetect.dll" />
-      <AiMlPayload Include="$(PublishDir)onnxruntime.dll" />
-      <AiMlPayload Include="$(PublishDir)DirectML.dll" />
-      <AiMlPayload Include="$(PublishDir)Microsoft.Asg.SemanticIndex.AiFabric.Compatibility.dll" />
-      <AiMlPayload Include="$(PublishDir)Microsoft.Windows.AI.*.dll" />
-      <AiMlPayload Include="$(PublishDir)Microsoft.Windows.Search.dll" />
-      <AiMlPayload Include="$(PublishDir)Microsoft.Windows.Workloads*.dll" />
-      <AiMlPayload Include="$(PublishDir)NPUDetect.dll" />
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'$(DebugSymbols)' == 'false' and '%(Extension)' == '.pdb'" />
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+                             Condition="'%(Extension)' == '.mui' and !$([System.String]::Copy('%(RelativePath)').StartsWith('en-US\', System.StringComparison.OrdinalIgnoreCase)) and !$([System.String]::Copy('%(RelativePath)').StartsWith('zh-CN\', System.StringComparison.OrdinalIgnoreCase))" />
     </ItemGroup>
-    <Delete Files="@(AiMlPayload)" />
+  </Target>
+
+  <!-- 在 _ComputeAppxPackagePayload 之前剔除 Native AOT 不再需要的 CopyLocalFilesOutputGroup 与 BuiltProjectOutputGroup 托管输出（此时 MakePri 已合并所有 WinUI .pri） -->
+  <Target Name="StripCopyLocalFromAotMsix" AfterTargets="GetPackagingOutputs" BeforeTargets="_ComputeAppxPackagePayload" Condition="'$(PackageBuild)' == 'true' and '$(PublishAot)' == 'true'">
+    <ItemGroup>
+      <PackagingOutputs Remove="@(PackagingOutputs)"
+                        Condition="('%(OutputGroup)' == 'CopyLocalFilesOutputGroup' or '%(OutputGroup)' == 'BuiltProjectOutputGroup') and '%(Extension)' != '.pri'" />
+    </ItemGroup>
+  </Target>
+
+  <!-- MSIX 打包时同步剔除非 en-US / zh-CN 的多语言 .mui 及任何残留 AI/ML 文件，直接从 AppxPackagePayload 项集移除 -->
+  <Target Name="StripUnusedPayloadFromMsix" AfterTargets="_ComputeAppxPackagePayload" BeforeTargets="_GenerateAppxPackage" Condition="'$(PackageBuild)' == 'true'">
+    <ItemGroup>
+      <AppxPackagePayload Remove="@(AppxPackagePayload)"
+                          Condition="'%(Extension)' == '.mui' and !$([System.String]::Copy('%(TargetPath)').StartsWith('en-US\', System.StringComparison.OrdinalIgnoreCase)) and !$([System.String]::Copy('%(TargetPath)').StartsWith('zh-CN\', System.StringComparison.OrdinalIgnoreCase))" />
+      <AppxPackagePayload Remove="@(AppxPackagePayload)"
+                          Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(Filename)%(Extension)', '^(onnxruntime|DirectML|NPUDetect|PerceptiveStreaming|Microsoft\.Asg\.SemanticIndex|Microsoft\.ML\.|Microsoft\.Windows\.AI|Microsoft\.Windows\.Internal\.AI|Microsoft\.Windows\.Search|Microsoft\.Windows\.SemanticSearch|Microsoft\.Windows\.Vision|Microsoft\.Windows\.Workloads|Microsoft\.Windows\.Private\.Workloads|workloads)', System.Text.RegularExpressions.RegexOptions.IgnoreCase))" />
+    </ItemGroup>
   </Target>
 
 </Project>

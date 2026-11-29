@@ -2,15 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace ctripHotelMonitor.Core;
 
 /// <summary>
-/// 应用设置的统一本地存储。
-/// 优先使用 Windows App SDK 的 ApplicationData（未打包应用用 GetForUnpackaged）写入 LocalSettings；
-/// 该接口不可用时退回 JSON 设置文件（先 %LOCALAPPDATA%，再 exe 目录），保证设置始终可以保存。
-/// 启动时读取一次，界面修改后立即写入。
+/// 应用设置的统一本地存储（JSON 文件：优先 %LOCALAPPDATA%，回退程序目录）。
+/// 启动时读取一次，界面修改后原子落盘。
 /// </summary>
 internal static class AppSettings
 {
@@ -20,6 +17,7 @@ internal static class AppSettings
     private const string JitterKey = "Monitoring.RandomJitter";
     private const string HistoryKey = "History.RecordEnabled.v2";   // 换键名：旧版本默认关闭会残留 false，导致监控不写采样
     private const string ChartAnimationKey = "Appearance.ChartAnimation";
+    private const string BadgeNotificationKey = "Appearance.BadgeNotification";
     private const string GotifyServerUrlKey = "Push.GotifyServerUrl";
     private const string GotifyTokenKey = "Push.GotifyToken";
     private const string GotifyPriorityKey = "Push.GotifyPriority";
@@ -42,6 +40,7 @@ internal static class AppSettings
     private const bool DefaultRandomJitter = true;
     private const bool DefaultRecordHistory = true;
     private const bool DefaultChartAnimation = true;
+    private const bool DefaultBadgeNotification = true;
     private const string DefaultLoggingLevel = "Info";
     private const bool DefaultGotifyNotification = false;
 
@@ -54,6 +53,7 @@ internal static class AppSettings
 
     private static readonly string PortableSettingsFile = Path.Combine(AppContext.BaseDirectory, "settings.json");
 
+    private static readonly object Gate = new();
     private static string? _jsonFile;
     private static Dictionary<string, JsonElement>? _json;
     private static bool _initialized;
@@ -84,6 +84,9 @@ internal static class AppSettings
     /// <summary>价格曲线是否播放动画（刷新时数据点/标签的补间过渡）。</summary>
     public static bool ChartAnimation { get; private set; } = DefaultChartAnimation;
 
+    /// <summary>是否启用任务栏图标角标通知（BadgeNotification）。</summary>
+    public static bool BadgeNotificationEnabled { get; private set; } = DefaultBadgeNotification;
+
     public static string GotifyServerUrl { get; private set; } = "";
 
     public static string GotifyToken { get; private set; } = "";
@@ -110,6 +113,9 @@ internal static class AppSettings
 
     public static int WindowHeight { get; private set; } = DefaultWindowHeight;
 
+    /// <summary>本地配置中是否已保存过用户关闭时的窗口尺寸。</summary>
+    public static bool HasSavedWindowSize { get; private set; }
+
     /// <summary>价格达标时播放的音频文件路径，空字符串表示不播放。</summary>
     public static string AlertSoundPath { get; private set; } = "";
 
@@ -128,6 +134,7 @@ internal static class AppSettings
         RandomJitter = GetBool(JitterKey) ?? DefaultRandomJitter;
         RecordHistory = GetBool(HistoryKey) ?? DefaultRecordHistory;
         ChartAnimation = GetBool(ChartAnimationKey) ?? DefaultChartAnimation;
+        BadgeNotificationEnabled = GetBool(BadgeNotificationKey) ?? DefaultBadgeNotification;
         LoggingLevel = NormalizeLoggingLevel(GetString(LoggingLevelKey));
 
         GotifyServerUrl = GetString(GotifyServerUrlKey) ?? "";
@@ -140,28 +147,32 @@ internal static class AppSettings
         CloseBehaviorChosen = GetBool(CloseBehaviorChosenKey) ?? false;
         SystemNotificationEnabled = GetBool(SystemNotificationKey) ?? false;
         AlertSoundPath = GetString(AlertSoundPathKey) ?? "";
-        WindowWidth = Math.Clamp(GetInt(WindowWidthKey) ?? DefaultWindowWidth, 800, 10000);
-        WindowHeight = Math.Clamp(GetInt(WindowHeightKey) ?? DefaultWindowHeight, 600, 10000);
+        int? savedWidth = GetInt(WindowWidthKey);
+        int? savedHeight = GetInt(WindowHeightKey);
+        HasSavedWindowSize = savedWidth.HasValue && savedHeight.HasValue;
+        WindowWidth = Math.Clamp(savedWidth ?? DefaultWindowWidth, 800, 10000);
+        WindowHeight = Math.Clamp(savedHeight ?? DefaultWindowHeight, 600, 10000);
 
-        // 首次运行或新增键时补写一次，已存在的键不重复写。
-        StoreIfMissing(ThemeKey, Theme);
-        StoreIfMissing(LanguageKey, Language);
-        StoreIfMissing(IntervalKey, IntervalMinutes);
-        StoreIfMissing(JitterKey, RandomJitter);
-        StoreIfMissing(HistoryKey, RecordHistory);
-        StoreIfMissing(ChartAnimationKey, ChartAnimation);
-        StoreIfMissing(LoggingLevelKey, LoggingLevel);
-        StoreIfMissing(GotifyServerUrlKey, GotifyServerUrl);
-        StoreIfMissing(GotifyTokenKey, GotifyToken);
-        StoreIfMissing(GotifyPriorityKey, GotifyPriority);
-        StoreIfMissing(GotifyNotificationKey, GotifyNotificationEnabled);
-        StoreIfMissing(EncryptCookiesKey, EncryptCookies);
-        StoreIfMissing(CloseToTrayKey, CloseToTray);
-        StoreIfMissing(CloseBehaviorChosenKey, CloseBehaviorChosen);
-        StoreIfMissing(SystemNotificationKey, SystemNotificationEnabled);
-        StoreIfMissing(AlertSoundPathKey, AlertSoundPath);
-        StoreIfMissing(WindowWidthKey, WindowWidth);
-        StoreIfMissing(WindowHeightKey, WindowHeight);
+        // 首次运行或新增键时批量补写，统一落盘一次（避免启动时连续 18 次写盘）。
+        bool dirty = false;
+        dirty |= StageIfMissing(ThemeKey, Theme);
+        dirty |= StageIfMissing(LanguageKey, Language);
+        dirty |= StageIfMissing(IntervalKey, IntervalMinutes);
+        dirty |= StageIfMissing(JitterKey, RandomJitter);
+        dirty |= StageIfMissing(HistoryKey, RecordHistory);
+        dirty |= StageIfMissing(ChartAnimationKey, ChartAnimation);
+        dirty |= StageIfMissing(BadgeNotificationKey, BadgeNotificationEnabled);
+        dirty |= StageIfMissing(LoggingLevelKey, LoggingLevel);
+        dirty |= StageIfMissing(GotifyServerUrlKey, GotifyServerUrl);
+        dirty |= StageIfMissing(GotifyTokenKey, GotifyToken);
+        dirty |= StageIfMissing(GotifyPriorityKey, GotifyPriority);
+        dirty |= StageIfMissing(GotifyNotificationKey, GotifyNotificationEnabled);
+        dirty |= StageIfMissing(EncryptCookiesKey, EncryptCookies);
+        dirty |= StageIfMissing(CloseToTrayKey, CloseToTray);
+        dirty |= StageIfMissing(CloseBehaviorChosenKey, CloseBehaviorChosen);
+        dirty |= StageIfMissing(SystemNotificationKey, SystemNotificationEnabled);
+        dirty |= StageIfMissing(AlertSoundPathKey, AlertSoundPath);
+        if (dirty) SaveJson();
     }
 
     public static void SaveTheme(string theme)
@@ -200,10 +211,10 @@ internal static class AppSettings
         Write(ChartAnimationKey, ChartAnimation);
     }
 
-    public static void SaveLoggingLevel(string level)
+    public static void SaveBadgeNotificationEnabled(bool enabled)
     {
-        LoggingLevel = NormalizeLoggingLevel(level);
-        Write(LoggingLevelKey, LoggingLevel);
+        BadgeNotificationEnabled = enabled;
+        Write(BadgeNotificationKey, BadgeNotificationEnabled);
     }
 
     public static void SaveGotifyServerUrl(string serverUrl)
@@ -240,16 +251,18 @@ internal static class AppSettings
     {
         CloseToTray = minimizeToTray;
         if (remember) CloseBehaviorChosen = true;
-        Write(CloseToTrayKey, CloseToTray);
-        Write(CloseBehaviorChosenKey, CloseBehaviorChosen);
+        WriteBatch(
+            (CloseToTrayKey, JsonSerializer.SerializeToElement(CloseToTray, AppJsonContext.Default.Boolean)),
+            (CloseBehaviorChosenKey, JsonSerializer.SerializeToElement(CloseBehaviorChosen, AppJsonContext.Default.Boolean)));
     }
 
     public static void SaveCloseToTray(bool enabled)
     {
         CloseToTray = enabled;
         CloseBehaviorChosen = true;
-        Write(CloseToTrayKey, CloseToTray);
-        Write(CloseBehaviorChosenKey, CloseBehaviorChosen);
+        WriteBatch(
+            (CloseToTrayKey, JsonSerializer.SerializeToElement(CloseToTray, AppJsonContext.Default.Boolean)),
+            (CloseBehaviorChosenKey, JsonSerializer.SerializeToElement(CloseBehaviorChosen, AppJsonContext.Default.Boolean)));
     }
 
     public static void SaveSystemNotificationEnabled(bool enabled)
@@ -266,10 +279,12 @@ internal static class AppSettings
 
     public static void SaveWindowSize(int width, int height)
     {
+        HasSavedWindowSize = true;
         WindowWidth = Math.Clamp(width, 800, 10000);
         WindowHeight = Math.Clamp(height, 600, 10000);
-        Write(WindowWidthKey, WindowWidth);
-        Write(WindowHeightKey, WindowHeight);
+        WriteBatch(
+            (WindowWidthKey, JsonSerializer.SerializeToElement((double)WindowWidth, AppJsonContext.Default.Double)),
+            (WindowHeightKey, JsonSerializer.SerializeToElement((double)WindowHeight, AppJsonContext.Default.Double)));
     }
 
     private static string NormalizeTheme(string? theme) => theme switch
@@ -298,17 +313,6 @@ internal static class AppSettings
         // 只保留两位小数：0.55 分钟会按 0.55 保存，0.555 变成 0.56。
         double clamped = Math.Clamp(minutes, MinIntervalMinutes, MaxIntervalMinutes);
         return Math.Round(clamped, 2, MidpointRounding.AwayFromZero);
-    }
-
-    private static void Initialize()
-    {
-        if (_initialized) return;
-        _initialized = true;
-
-        // 不使用 Windows App SDK ApplicationData：部分系统/AOT 环境下该类型初始化会失败，
-        // 设置统一落到 JSON，保证启动阶段不会因设置存储抛 TypeInitializationException。
-        _json = ReadJson(LocalSettingsFile) ?? ReadJson(PortableSettingsFile) ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-        _jsonFile = LocalSettingsFile;
     }
 
     private static string? GetString(string key) => GetValue(key) switch
@@ -342,81 +346,101 @@ internal static class AppSettings
 
     private static object? GetValue(string key)
     {
-        Initialize();
-
-        return _json is not null && _json.TryGetValue(key, out JsonElement element) ? element : null;
+        lock (Gate)
+        {
+            InitializeLocked();
+            return _json is not null && _json.TryGetValue(key, out JsonElement element) ? element : null;
+        }
     }
 
-    private static void StoreIfMissing(string key, string value)
-    {
-        if (GetValue(key) is null) Write(key, value);
-    }
+    private static bool StageIfMissing(string key, string value) =>
+        StageIfMissingCore(key, JsonSerializer.SerializeToElement(value, AppJsonContext.Default.String));
 
-    private static void StoreIfMissing(string key, bool value)
-    {
-        if (GetValue(key) is null) Write(key, value);
-    }
+    private static bool StageIfMissing(string key, bool value) =>
+        StageIfMissingCore(key, JsonSerializer.SerializeToElement(value, AppJsonContext.Default.Boolean));
 
-    private static void StoreIfMissing(string key, double value)
+    private static bool StageIfMissing(string key, double value) =>
+        StageIfMissingCore(key, JsonSerializer.SerializeToElement(value, AppJsonContext.Default.Double));
+
+    private static bool StageIfMissingCore(string key, JsonElement jsonValue)
     {
-        if (GetValue(key) is null) Write(key, value);
+        lock (Gate)
+        {
+            InitializeLocked();
+            _json ??= new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            if (_json.ContainsKey(key)) return false;
+
+            _json[key] = jsonValue;
+            return true;
+        }
     }
 
     private static void Write(string key, string value) =>
-        WriteCore(key, value, JsonSerializer.SerializeToElement(value, AppJsonContext.Default.String));
+        WriteCore(key, JsonSerializer.SerializeToElement(value, AppJsonContext.Default.String));
 
     private static void Write(string key, bool value) =>
-        WriteCore(key, value, JsonSerializer.SerializeToElement(value, AppJsonContext.Default.Boolean));
+        WriteCore(key, JsonSerializer.SerializeToElement(value, AppJsonContext.Default.Boolean));
 
     private static void Write(string key, double value) =>
-        WriteCore(key, value, JsonSerializer.SerializeToElement(value, AppJsonContext.Default.Double));
+        WriteCore(key, JsonSerializer.SerializeToElement(value, AppJsonContext.Default.Double));
 
-    private static void WriteCore(string key, object containerValue, JsonElement jsonValue)
+    private static void WriteCore(string key, JsonElement jsonValue)
     {
-        Initialize();
-
-        _json ??= new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-        _json[key] = jsonValue;
-        SaveJson();
+        lock (Gate)
+        {
+            InitializeLocked();
+            _json ??= new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            _json[key] = jsonValue;
+            SaveJsonLocked();
+        }
     }
 
+    private static void WriteBatch(params (string Key, JsonElement Value)[] items)
+    {
+        lock (Gate)
+        {
+            InitializeLocked();
+            _json ??= new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            foreach ((string key, JsonElement value) in items)
+                _json[key] = value;
+            SaveJsonLocked();
+        }
+    }
+
+    private static void InitializeLocked()
+    {
+        if (_initialized) return;
+        _initialized = true;
+
+        // 不使用 Windows App SDK ApplicationData：部分系统/AOT 环境下该类型初始化会失败，
+        // 设置统一落到 JSON，保证启动阶段不会因设置存储抛 TypeInitializationException。
+        _json = ReadJson(LocalSettingsFile) ?? ReadJson(PortableSettingsFile) ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        _jsonFile = LocalSettingsFile;
+    }
 
     private static void SaveJson()
     {
+        lock (Gate)
+            SaveJsonLocked();
+    }
+
+    private static void SaveJsonLocked()
+    {
         if (_json is null) return;
+
+        byte[] payload = JsonSerializer.SerializeToUtf8Bytes(
+            _json, AppJsonContext.Default.DictionaryStringJsonElement);
 
         foreach (string candidate in new[] { _jsonFile ?? LocalSettingsFile, PortableSettingsFile })
         {
-            try
+            if (LocalJsonFile.WriteBytes(candidate, payload))
             {
-                string? directory = Path.GetDirectoryName(candidate);
-                if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-                File.WriteAllText(candidate, JsonSerializer.Serialize(
-                    _json, AppSettingsJsonContext.Default.DictionaryStringJsonElement));
                 _jsonFile = candidate;
                 return;
             }
-            catch (Exception) { }
         }
     }
 
-    private static Dictionary<string, JsonElement>? ReadJson(string path)
-    {
-        try
-        {
-            return File.Exists(path)
-                ? JsonSerializer.Deserialize(
-                    File.ReadAllText(path), AppSettingsJsonContext.Default.DictionaryStringJsonElement)
-                : null;
-        }
-        catch (Exception)
-        {
-            return null;
-        }
-    }
-}
-
-[JsonSerializable(typeof(Dictionary<string, JsonElement>))]
-internal partial class AppSettingsJsonContext : JsonSerializerContext
-{
+    private static Dictionary<string, JsonElement>? ReadJson(string path) =>
+        LocalJsonFile.Read(path, AppJsonContext.Default.DictionaryStringJsonElement);
 }

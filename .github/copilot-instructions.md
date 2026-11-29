@@ -4,7 +4,7 @@
 - 本项目为 .NET 10 WinUI 3 应用。
 - 价格监控页同级面板切换使用 WinUI 自带的 `ContentThemeTransition`，通过水平偏移实现左右切换动画，不使用自定义 Storyboard；其它顶层 Frame 导航保持普通导航。
 - 用户偏好简单的 code-behind 实现，不使用 MVVM。
-- 页面布局遵循 WinUI 设计规范，优先使用 DevWinUI/WinUI 控件和主题资源，不做自绘。
+- 页面布局遵循 WinUI 设计规范，优先使用原生 WinUI 控件、项目 `Controls/` 本地控件和主题资源，不做自绘。
 - 中英文文案统一使用 resw，默认中文。
 
 ## 产品上下文
@@ -16,7 +16,6 @@
 - [Windows 应用设计指南](https://learn.microsoft.com/zh-cn/windows/apps/design/)
 - [WinUI Gallery TitleBar 示例](https://github.com/microsoft/WinUI-Gallery/tree/main/WinUIGallery/Samples/TitleBar)
 - [NavigationView 控件](https://learn.microsoft.com/zh-cn/windows/apps/develop/ui/controls/navigationview)
-- [DevWinUI QuickStart](https://ghost1372.github.io/QuickStart/DevWinUIQuickStart)
 - [Windows App SDK 本地化字符串（MRT Core）](https://learn.microsoft.com/zh-cn/windows/apps/windows-app-sdk/mrtcore/localize-strings)
 - [WebView2 WinUI 入门](https://learn.microsoft.com/zh-cn/microsoft-edge/webview2/get-started/winui)
 - [WinUI TableView API 规范](https://github.com/microsoft/microsoft-ui-xaml/blob/main/docs/api-specs/TableView/TableView-spec.md)

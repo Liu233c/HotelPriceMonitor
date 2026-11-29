@@ -58,10 +58,10 @@ internal static class GotifyPushClient
             writer.WriteNumber("priority", Math.Clamp(priority, 0, 10));
             writer.WriteEndObject();
         }
-        request.Content = new ByteArrayContent(buffer.WrittenSpan.ToArray());
-        request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+        request.Content = new ReadOnlyMemoryContent(buffer.WrittenMemory);
+        request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
 
-        using HttpResponseMessage response = await HttpClient.SendAsync(request, cancellationToken);
+        using HttpResponseMessage response = await HttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
             throw new GotifyPushException(response.StatusCode);
     }

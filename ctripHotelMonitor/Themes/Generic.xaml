@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="ms-appx:///Themes/Styles/ToggleSwitch.xaml" />
+        <ResourceDictionary Source="ms-appx:///Themes/Styles/Card.xaml" />
+        <ResourceDictionary Source="ms-appx:///Themes/Styles/ElementGroup.xaml" />
+        <ResourceDictionary Source="ms-appx:///Themes/Styles/SelectorBarSegmented.xaml" />
+        <ResourceDictionary Source="ms-appx:///Themes/Styles/SettingsCard.xaml" />
+        <ResourceDictionary Source="ms-appx:///Themes/Styles/GrowlResources.xaml" />
+        <ResourceDictionary Source="ms-appx:///Themes/Styles/Growl.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+</ResourceDictionary>

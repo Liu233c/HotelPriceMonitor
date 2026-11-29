@@ -1,18 +1,25 @@
 using ctripHotelMonitor.Ctrip;
 using ctripHotelMonitor.Core;
 using ctripHotelMonitor.Pages;
-using DevWinUI;
+using ctripHotelMonitor.Push;
+using ctripHotelMonitor.Controls;
 using Microsoft.UI;
+using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Windows.UI;
 using Windows.UI.ViewManagement;
 using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using Windows.Graphics;
 using WinRT.Interop;
@@ -24,7 +31,9 @@ public sealed partial class MainWindow : Window
 {
     private bool _isInitializing = true;
     private bool _profileLoadStarted;
+    private int _footerProfileVersion;
     private string _footerNickname = "";
+    private string _appliedFooterAvatar = "";
     private string _footerProfileStateKey = "Account.NotSignedIn";
     private AccountManagementPage? _accountManagementPage;
     private SystemTrayIcon? _trayIcon;
@@ -33,6 +42,22 @@ public sealed partial class MainWindow : Window
     private bool _onboardingBusy;
     private bool _forceClose;
     private bool _closeDialogOpen;
+    private readonly SemaphoreSlim _noticeDialogGate = new(1, 1);
+    private enum BackStepKind
+    {
+        FramePage,
+        MonitorSubView
+    }
+
+    private readonly record struct BackStep(BackStepKind Kind, int PreviousMonitorViewIndex = 0);
+
+    private readonly Stack<BackStep> _backSteps = new();
+    private int _monitoringBadgeVersion;
+    private TextBlock? _settingsItemText;
+    private IntPtr _subclassHwnd;
+    private GCHandle _subclassHandle;
+    private bool _xButton1PressedInXaml;
+    private long _lastXamlXButton1Tick;
 
     /// <summary>全局提醒浮层的标识，价格监控页通过它显示监控开关提示。</summary>
     public const string GrowlToken = "price-monitor";
@@ -51,11 +76,16 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        Growl.Register(GrowlToken, GrowlHost);
+
+        // GrowlHost 会在 Loaded 时自动注册；这里确保它被标记为默认宿主，
+        // 页面里不带 hostKey 的 Growl.Show 调用才会落到本窗口。
+        Growl.SetDefault(GrowlHost);
         CtripSession.SessionCleared += CtripSession_SessionCleared;
         CtripSession.SessionChanged += CtripSession_SessionChanged;
+        CtripSession.AccountsChanged += CtripSession_AccountsChanged;
         Closed += (_, _) =>
         {
+            DetachMouseBackSubclass();
             SaveWindowSize();
 
             // 关闭动画结束后再做清理。WebView2 的 Close() 偶尔会等浏览器进程，
@@ -64,11 +94,25 @@ public sealed partial class MainWindow : Window
                 ShutdownApplication();
         };
 
-        _footerProfileStateKey = CtripSession.IsSignedIn
-            ? "Account.ProfileLoading"
-            : "Account.NotSignedIn";
+        SavedAccountInfo? initialActive = CtripSession.GetActiveAccount();
+        if (CtripSession.IsSignedIn && initialActive is not null && initialActive.Nickname.Length > 0)
+        {
+            _footerNickname = initialActive.Nickname;
+            _appliedFooterAvatar = initialActive.AvatarUrl;
+            _footerProfileStateKey = "Account.RestoredCookies";
+            if (initialActive.AvatarUrl.Length > 0)
+                UiHelpers.SetProfilePicture(FooterAvatar, initialActive.AvatarUrl);
+        }
+        else
+        {
+            _footerProfileStateKey = CtripSession.IsSignedIn
+                ? "Account.ProfileLoading"
+                : "Account.NotSignedIn";
+        }
 
         RestoreWindowSize();
+        AttachMouseBackNavigation();
+        TaskbarBadgeService.AttachWindow(this);
         if (TryGetAppWindow() is AppWindow windowForClose)
             windowForClose.Closing += OnAppWindowClosing;
         // 使用原生 TitleBar 控件：扩展内容到标题栏区域，由控件自己处理拖动与返回/导航按钮。
@@ -109,22 +153,33 @@ public sealed partial class MainWindow : Window
 
         NavFrame.Navigate(typeof(PriceMonitorPage));
         NavFrame.BackStack.Clear();
+        _backSteps.Clear();
+        AppTitleBar.IsBackButtonVisible = CanGoBack;
         _isInitializing = false;
         NavView.SelectedItem = NavView.MenuItems[0];
+        UiHelpers.AttachNavIconAnimation(Menu1, Menu1Icon, UiHelpers.NavIconMotion.Monitor);
+        UiHelpers.AttachNavIconAnimation(Menu2, Menu2Icon, UiHelpers.NavIconMotion.Account);
+        UiHelpers.AttachNavIconAnimation(Menu3, Menu3Icon, UiHelpers.NavIconMotion.Push);
+        UiHelpers.AttachNavIconAnimation(Menu4, Menu4Icon, UiHelpers.NavIconMotion.History);
         RootGrid.Loaded += async (_, _) =>
         {
             // 窗口加载完成后再创建托盘图标，避免构造阶段 AppWindow 尚未就绪导致创建失败。
             InitializeTrayIcon();
+            TaskbarBadgeService.Refresh();
 
             // 首帧之后再注册通知（注册本身约 300ms）。
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
                 () => App.InitNotifications());
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
-                () => _ = LoadFooterProfileAsync());
+                () => _ = LoadFooterProfileAsync(silent: _footerNickname.Length > 0));
 
             // 首次启动先要求同意隐私政策；不同意则退出。
             if (!PrivacyConsentStore.IsAccepted && !await ShowPrivacyConsentAsync())
                 return;
+
+            // 启动加载本地会话时若发现登录票据已过期，主动弹窗+通知提醒重新登录。
+            if (CtripSession.ExpiredOnLoad)
+                PriceAlertService.NotifySessionExpired("cticket cookie expired on startup");
 
             // 首次启动时展示引导。
             if (!OnboardingStore.IsCompleted)
@@ -164,7 +219,7 @@ public sealed partial class MainWindow : Window
         ContentDialogResult result;
         try
         {
-            result = await dialog.ShowAsync();
+            result = await UiHelpers.ShowAnimatedDialogAsync(dialog);
         }
         catch (Exception)
         {
@@ -205,21 +260,41 @@ public sealed partial class MainWindow : Window
     };
 
     /// <summary>
-    /// 监控开关状态：开启时在“价格监控”菜单项上显示成功图标角标（SuccessIconInfoBadgeStyle），关闭时移除。
+    /// 监控开关状态：开启时在“价格监控”菜单项上缓入显示成功图标角标（SuccessIconInfoBadgeStyle）并同步任务栏角标，关闭时缓出移除。
     /// </summary>
     public void SetMonitoringBadge(bool enabled)
     {
+        int version = ++_monitoringBadgeVersion;
         if (enabled)
         {
-            Menu1.InfoBadge = new InfoBadge
+            bool isNew = Menu1.InfoBadge is not InfoBadge badge;
+            badge = Menu1.InfoBadge ?? new InfoBadge
             {
                 Style = (Style)Application.Current.Resources["SuccessIconInfoBadgeStyle"]
             };
+
+            if (isNew)
+            {
+                Menu1.InfoBadge = badge;
+                UiHelpers.PrepareFadeScaleIn(badge);
+            }
+
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (version == _monitoringBadgeVersion)
+                    UiHelpers.PlayFadeScale(badge, visible: true);
+            });
         }
-        else
+        else if (Menu1.InfoBadge is InfoBadge existing)
         {
-            Menu1.InfoBadge = null;
+            UiHelpers.PlayFadeScale(existing, visible: false, onHidden: () =>
+            {
+                if (version == _monitoringBadgeVersion)
+                    Menu1.InfoBadge = null;
+            });
         }
+
+        TaskbarBadgeService.SetMonitoring(enabled);
     }
 
     /// <summary>供价格监控页调用：跳到消息推送页并同步左侧选中项。</summary>
@@ -238,6 +313,16 @@ public sealed partial class MainWindow : Window
             NavFrame.Navigate(typeof(AccountManagementPage));
 
         SyncNavSelection(typeof(AccountManagementPage));
+    }
+
+    /// <summary>跳到账号管理页并直接进入“添加新账号”流程。</summary>
+    public void NavigateToAddAccount()
+    {
+        NavigateToAccount();
+        if (NavFrame.Content is AccountManagementPage accountPage)
+            accountPage.BeginAddAccount();
+        else
+            _accountManagementPage?.BeginAddAccount();
     }
 
     // ---- 首次启动引导 ----
@@ -346,8 +431,18 @@ public sealed partial class MainWindow : Window
             OnboardingTip.Title = AppLanguage.Get(titleKey);
             OnboardingTip.Subtitle = AppLanguage.Get(bodyKey);
             bool isLastStep = index >= 6;
-            OnboardingTip.ActionButtonContent = AppLanguage.Get(isLastStep ? "Onboarding.Finish" : "Onboarding.Next");
-            OnboardingTip.CloseButtonContent = isLastStep ? string.Empty : AppLanguage.Get("Onboarding.Skip");
+            if (isLastStep)
+            {
+                // WinUI 3 TeachingTip 在非轻触关闭模式下，只要设置了 ActionButtonContent 就会强制同时显示底部 CloseButton；
+                // 最后一步只保留 CloseButtonContent="完成" 并清空 ActionButtonContent，即可仅显示单个“完成”按钮。
+                OnboardingTip.ClearValue(TeachingTip.ActionButtonContentProperty);
+                OnboardingTip.CloseButtonContent = AppLanguage.Get("Onboarding.Finish");
+            }
+            else
+            {
+                OnboardingTip.ActionButtonContent = AppLanguage.Get("Onboarding.Next");
+                OnboardingTip.CloseButtonContent = AppLanguage.Get("Onboarding.Skip");
+            }
             OnboardingTip.IsOpen = true;
         }
         finally
@@ -383,47 +478,27 @@ public sealed partial class MainWindow : Window
 
     /// <summary>
     /// 显示右上角的轻量提示（Growl）。
-    /// 背景使用应用内 Mica/Acrylic 材质，避免半透明提示透出下面的页面文字。
+    /// 外观交给 GrowlHost 的默认样式（Fluent 卡片 + 主题色），这里只控制内容与自动关闭。
     /// </summary>
     public void ShowGrowl(string title, string message, InfoBarSeverity severity)
     {
-        Growl.Info(new GrowlInfo
+        Growl.Show(new GrowlOptions
         {
             Title = title,
-            Message = message,
-            Token = GrowlToken,
-            Severity = severity,
-            ShowDateTime = false,
-            IsClosable = true,
-            WaitTime = TimeSpan.FromSeconds(4)
-        });
-
-        if (GrowlHost.Children.Count == 0 || GrowlHost.Children[0] is not Growl growl) return;
-
-        growl.Background = GetGrowlBackground();
-        growl.BorderBrush = TryGetThemeBrush("CardStrokeColorDefaultBrush");
-        growl.BorderThickness = new Thickness(1);
-        growl.CornerRadius = new CornerRadius(8);
-    }
-
-    private static Brush GetGrowlBackground()
-    {
-        // AcrylicInAppFillColorDefaultBrush 是 WinUI 自带的应用内亚克力材质，观感接近 Mica。
-        Brush? brush = TryGetThemeBrush("AcrylicInAppFillColorDefaultBrush")
-                       ?? TryGetThemeBrush("CardBackgroundFillColorDefaultBrush");
-        return brush ?? new SolidColorBrush(Colors.Black);
-    }
-
-    private static Brush? TryGetThemeBrush(string key)
-    {
-        try
-        {
-            return Application.Current.Resources[key] as Brush;
-        }
-        catch (Exception)
-        {
-            return null;
-        }
+            SubTitle = message,
+            Severity = severity switch
+            {
+                InfoBarSeverity.Success => GrowlCardSeverity.Success,
+                InfoBarSeverity.Warning => GrowlCardSeverity.Warning,
+                InfoBarSeverity.Error => GrowlCardSeverity.Error,
+                InfoBarSeverity.Informational => GrowlCardSeverity.Info,
+                _ => GrowlCardSeverity.Attention
+            },
+            Key = GrowlToken,
+            ShowCloseButton = true,
+            AutoClose = GrowlCardAutoClose.All,
+            AutoCloseDuration = TimeSpan.FromSeconds(4)
+        }, GrowlToken);
     }
 
     private void InitializeTrayIcon()
@@ -498,7 +573,8 @@ public sealed partial class MainWindow : Window
         var monitorItem = new MenuFlyoutItem
         {
             Text = AppLanguage.Get(monitoring ? "Tray.StopMonitoring" : "Tray.StartMonitoring"),
-            Icon = new FontIcon { Glyph = "\uE768" }
+            Icon = new FontIcon { Glyph = "\uE768" },
+            IsEnabled = CtripSession.IsSignedIn || monitoring
         };
         monitorItem.Click += (_, _) => PriceMonitorPage.CurrentInstance?.ToggleMonitoringFromTray();
         menu.Items.Add(monitorItem);
@@ -561,6 +637,11 @@ public sealed partial class MainWindow : Window
         if (_isInitializing || args.SelectedItem is not NavigationViewItem item)
             return;
 
+        if (ReferenceEquals(item, Menu1)) UiHelpers.PlayNavIconMotion(Menu1Icon, UiHelpers.NavIconMotion.Monitor);
+        else if (ReferenceEquals(item, Menu2)) UiHelpers.PlayNavIconMotion(Menu2Icon, UiHelpers.NavIconMotion.Account);
+        else if (ReferenceEquals(item, Menu3)) UiHelpers.PlayNavIconMotion(Menu3Icon, UiHelpers.NavIconMotion.Push);
+        else if (ReferenceEquals(item, Menu4)) UiHelpers.PlayNavIconMotion(Menu4Icon, UiHelpers.NavIconMotion.History);
+
         Type? pageType = GetPageType(item);
         if (pageType is not null && NavFrame.CurrentSourcePageType != pageType)
             NavFrame.Navigate(pageType);
@@ -568,16 +649,46 @@ public sealed partial class MainWindow : Window
 
     private void NavView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {
+        if (ReferenceEquals(args.InvokedItemContainer, ProfileFooterItem))
+        {
+            ProfileFooterFlyout.ShowAt(ProfileFooterItem);
+            return;
+        }
+
         if (!args.IsSettingsInvoked) return;
 
         if (NavFrame.CurrentSourcePageType != typeof(SettingsPage))
             NavFrame.Navigate(typeof(SettingsPage));
     }
 
+    private bool CanGoBack => _backSteps.Count > 0 || NavFrame.CanGoBack;
+
+    /// <summary>记录“查找房型 / 价格监控”子视图切换，使鼠标侧键与标题栏返回按钮按真实浏览顺序回退。</summary>
+    public void RecordMonitorSubViewChange(int previousViewIndex)
+    {
+        _backSteps.Push(new BackStep(BackStepKind.MonitorSubView, previousViewIndex));
+        AppTitleBar.IsBackButtonVisible = CanGoBack;
+    }
+
+    internal void NotifyXamlXButton1Pressed()
+    {
+        _xButton1PressedInXaml = true;
+        _lastXamlXButton1Tick = Environment.TickCount64;
+    }
+
+    internal void NotifyXamlXButton1Released()
+    {
+        _xButton1PressedInXaml = false;
+        _lastXamlXButton1Tick = Environment.TickCount64;
+    }
+
     private void NavFrame_Navigated(object sender, NavigationEventArgs e)
     {
-        // 返回按钮跟随导航栈显示；x:Bind 对 Frame.CanGoBack 这种普通属性不会自动通知，这里显式同步。
-        AppTitleBar.IsBackButtonVisible = NavFrame.CanGoBack;
+        if (!_isInitializing && e.NavigationMode == NavigationMode.New && NavFrame.CanGoBack)
+            _backSteps.Push(new BackStep(BackStepKind.FramePage));
+
+        // 返回按钮跟随统一导航栈显示；x:Bind 对 Frame.CanGoBack 这种普通属性不会自动通知，这里显式同步。
+        AppTitleBar.IsBackButtonVisible = CanGoBack;
 
         // 用返回按钮回退时，左侧导航的高亮要跟着回到对应页面。
         SyncNavSelection(e.SourcePageType);
@@ -613,62 +724,477 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void TitleBar_BackRequested(TitleBar sender, object args)
+    private void TitleBar_BackRequested(TitleBar sender, object args) => TryGoBack(allowCloseDialog: false);
+
+    /// <summary>
+    /// 按统一历史栈执行返回：
+    /// 1) 存在模态 ContentDialog 时，若允许侧键关闭（如管理代理节点）则直接关闭该弹窗，否则拦截不穿透；
+    /// 2) 按顺序回退“查找房型 / 价格监控”子视图切换或 Frame 页面切换。
+    /// </summary>
+    private bool TryGoBack(bool allowCloseDialog = true)
     {
+        if (GetOpenContentDialog() is ContentDialog openDialog)
+        {
+            if (allowCloseDialog && UiHelpers.IsCloseOnMouseBackEnabled(openDialog))
+            {
+                openDialog.Hide();
+                return true;
+            }
+
+            return false;
+        }
+
+        while (_backSteps.Count > 0)
+        {
+            BackStep step = _backSteps.Pop();
+            if (step.Kind == BackStepKind.MonitorSubView)
+            {
+                if (NavFrame.CurrentSourcePageType == typeof(PriceMonitorPage) &&
+                    PriceMonitorPage.CurrentInstance is PriceMonitorPage monitorPage)
+                {
+                    monitorPage.SwitchViewWithoutHistory(step.PreviousMonitorViewIndex);
+                    AppTitleBar.IsBackButtonVisible = CanGoBack;
+                    return true;
+                }
+
+                continue;
+            }
+
+            if (NavFrame.CanGoBack)
+            {
+                NavFrame.GoBack();
+                return true;
+            }
+        }
+
         if (NavFrame.CanGoBack)
+        {
             NavFrame.GoBack();
+            return true;
+        }
+
+        AppTitleBar.IsBackButtonVisible = CanGoBack;
+        return false;
     }
+
+    private ContentDialog? GetOpenContentDialog()
+    {
+        if (RootGrid.XamlRoot is null) return null;
+
+        foreach (Popup popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(RootGrid.XamlRoot))
+        {
+            if (popup.Child is ContentDialog dialog)
+                return dialog;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// 绑定鼠标侧键（XButton1）返回：
+    /// 1) XAML 内容区通过 RootGrid 的 PointerPressed/PointerReleased 即时响应，避免被子控件吞掉；
+    /// 2) 标题栏、空白非客户区或子窗口冒泡的 WM_APPCOMMAND(APPCOMMAND_BROWSER_BACKWARD) 通过 Win32 子类化兜底，
+    ///    并与 XAML 按下事件去重，防止一次侧键点击触发两次返回。
+    /// </summary>
+    private unsafe void AttachMouseBackNavigation()
+    {
+        RootGrid.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(RootGrid_PointerPressed), handledEventsToo: true);
+        RootGrid.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(RootGrid_PointerReleased), handledEventsToo: true);
+        RootGrid.PointerExited += (_, _) => _xButton1PressedInXaml = false;
+        RootGrid.PointerCanceled += (_, _) => _xButton1PressedInXaml = false;
+
+        IntPtr hwnd = WindowNative.GetWindowHandle(this);
+        if (hwnd == IntPtr.Zero) return;
+
+        _subclassHandle = GCHandle.Alloc(this);
+        if (SetWindowSubclass(hwnd, &MouseBackSubclassProc, MouseBackSubclassId, (nuint)(nint)GCHandle.ToIntPtr(_subclassHandle)))
+        {
+            _subclassHwnd = hwnd;
+        }
+        else
+        {
+            _subclassHandle.Free();
+        }
+    }
+
+    private unsafe void DetachMouseBackSubclass()
+    {
+        if (_subclassHwnd != IntPtr.Zero)
+        {
+            RemoveWindowSubclass(_subclassHwnd, &MouseBackSubclassProc, MouseBackSubclassId);
+            _subclassHwnd = IntPtr.Zero;
+        }
+
+        if (_subclassHandle.IsAllocated)
+            _subclassHandle.Free();
+    }
+
+    private void RootGrid_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (e.GetCurrentPoint(RootGrid).Properties.PointerUpdateKind != PointerUpdateKind.XButton1Pressed)
+            return;
+
+        _xButton1PressedInXaml = true;
+        _lastXamlXButton1Tick = Environment.TickCount64;
+        if (TryGoBack())
+            e.Handled = true;
+    }
+
+    private void RootGrid_PointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        if (e.GetCurrentPoint(RootGrid).Properties.PointerUpdateKind != PointerUpdateKind.XButton1Released)
+            return;
+
+        _xButton1PressedInXaml = false;
+        _lastXamlXButton1Tick = Environment.TickCount64;
+    }
+
+    private bool HandleAppCommandBack()
+    {
+        // 若刚在 XAML PointerPressed 中已处理本次侧键按下，则吞掉随后由 WM_XBUTTONUP 生成的 WM_APPCOMMAND。
+        bool wasPressedInXaml = _xButton1PressedInXaml;
+        _xButton1PressedInXaml = false;
+        if (wasPressedInXaml || Environment.TickCount64 - _lastXamlXButton1Tick < 250)
+            return true;
+
+        return TryGoBack();
+    }
+
+    private const uint WmAppCommand = 0x0319;
+    private const uint WmNcDestroy = 0x0082;
+    private const int AppCommandBrowserBackward = 1;
+    private const nuint MouseBackSubclassId = 1;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static unsafe nint MouseBackSubclassProc(
+        IntPtr hWnd, uint uMsg, nuint wParam, nint lParam, nuint uIdSubclass, nuint dwRefData)
+    {
+        try
+        {
+            if (uMsg == WmNcDestroy)
+            {
+                RemoveWindowSubclass(hWnd, &MouseBackSubclassProc, uIdSubclass);
+            }
+            else if (uMsg == WmAppCommand)
+            {
+                int command = (int)(((ulong)lParam >> 16) & 0x0FFF);
+                if (command == AppCommandBrowserBackward && dwRefData != 0 &&
+                    GCHandle.FromIntPtr((IntPtr)dwRefData).Target is MainWindow window &&
+                    window.HandleAppCommandBack())
+                {
+                    return 1;
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // 禁止托管异常穿透原生窗口过程。
+        }
+
+        return DefSubclassProc(hWnd, uMsg, wParam, lParam);
+    }
+
+    [DllImport("comctl32.dll", SetLastError = true)]
+    private static extern unsafe bool SetWindowSubclass(
+        IntPtr hWnd,
+        delegate* unmanaged[Stdcall]<IntPtr, uint, nuint, nint, nuint, nuint, nint> pfnSubclass,
+        nuint uIdSubclass,
+        nuint dwRefData);
+
+    [DllImport("comctl32.dll", SetLastError = true)]
+    private static extern unsafe bool RemoveWindowSubclass(
+        IntPtr hWnd,
+        delegate* unmanaged[Stdcall]<IntPtr, uint, nuint, nint, nuint, nuint, nint> pfnSubclass,
+        nuint uIdSubclass);
+
+    [DllImport("comctl32.dll")]
+    private static extern nint DefSubclassProc(IntPtr hWnd, uint uMsg, nuint wParam, nint lParam);
 
     private void TitleBar_PaneToggleRequested(TitleBar sender, object args) =>
         NavView.IsPaneOpen = !NavView.IsPaneOpen;
 
-    private void ProfileFooterItem_Tapped(object sender, TappedRoutedEventArgs e)
+    /// <summary>每次打开左下角账号菜单时按最新账号列表动态构建：支持一键切换、添加账号、管理账号与退出当前账号。</summary>
+    private void ProfileFooterFlyout_Opening(object? sender, object e)
     {
-        if (ProfileFooterItem.ContextFlyout is MenuFlyout flyout)
-            flyout.ShowAt(ProfileFooterItem);
+        ProfileFooterFlyout.Items.Clear();
+        IReadOnlyList<SavedAccountInfo> accounts = CtripSession.GetSavedAccounts();
+
+        if (accounts.Count > 0)
+        {
+            foreach (SavedAccountInfo account in accounts)
+            {
+                string displayName = account.Nickname.Length > 0
+                    ? account.Nickname
+                    : AppLanguage.Get("Account.NameNotSet");
+                string label = account.Level.Length > 0
+                    ? $"{displayName} · {account.Level}"
+                    : displayName;
+
+                var accountItem = new MenuFlyoutItem
+                {
+                    Text = label,
+                    Icon = new FontIcon { Glyph = account.IsActive ? "\uE73E" : "\uE77B" }
+                };
+
+                if (!account.IsActive)
+                {
+                    SavedAccountInfo target = account;
+                    string targetName = displayName;
+                    accountItem.Click += (_, _) =>
+                    {
+                        if (CtripSession.SwitchAccount(target.Id))
+                        {
+                            ShowGrowl(
+                                AppLanguage.Get("Account.SwitchedTitle"),
+                                AppLanguage.Format("Account.SwitchedMessage", targetName),
+                                InfoBarSeverity.Success);
+                        }
+                    };
+                }
+
+                ProfileFooterFlyout.Items.Add(accountItem);
+            }
+
+            ProfileFooterFlyout.Items.Add(new MenuFlyoutSeparator());
+        }
+
+        var addItem = new MenuFlyoutItem
+        {
+            Text = AppLanguage.Get("Account.AddAccount"),
+            Icon = new FontIcon { Glyph = "\uE710" }
+        };
+        addItem.Click += (_, _) => NavigateToAddAccount();
+        ProfileFooterFlyout.Items.Add(addItem);
+
+        var manageItem = new MenuFlyoutItem
+        {
+            Text = AppLanguage.Get("Account.ManageAccounts"),
+            Icon = new FontIcon { Glyph = "\uE77B" }
+        };
+        manageItem.Click += (_, _) => NavigateToAccount();
+        ProfileFooterFlyout.Items.Add(manageItem);
+
+        if (CtripSession.IsSignedIn)
+        {
+            ProfileFooterFlyout.Items.Add(new MenuFlyoutSeparator());
+            var signOutItem = new MenuFlyoutItem
+            {
+                Text = AppLanguage.Get("Account.SignOutCurrent"),
+                Icon = new FontIcon { Glyph = "\uE7E8" }
+            };
+            signOutItem.Click += async (_, _) =>
+            {
+                if (await UiHelpers.ConfirmSignOutAsync(RootGrid.XamlRoot))
+                    CtripSession.Clear();
+            };
+            ProfileFooterFlyout.Items.Add(signOutItem);
+        }
     }
 
-    private async void ProfileSignOutMenuItem_Click(object sender, RoutedEventArgs e)
+    private void CtripSession_AccountsChanged(object? sender, EventArgs e)
     {
-        if (await UiHelpers.ConfirmSignOutAsync(RootGrid.XamlRoot))
-            CtripSession.Clear();
+        DispatcherQueue.TryEnqueue(SyncFooterFromActiveAccountCache);
+    }
+
+    private void SyncFooterFromActiveAccountCache()
+    {
+        SavedAccountInfo? active = CtripSession.GetActiveAccount();
+        if (active is null || !CtripSession.IsSignedIn) return;
+        if (active.Nickname.Length == 0 && active.AvatarUrl.Length == 0) return;
+
+        bool changed = false;
+        if (active.Nickname.Length > 0 && !string.Equals(_footerNickname, active.Nickname, StringComparison.Ordinal))
+        {
+            _footerNickname = active.Nickname;
+            _footerProfileStateKey = "Account.RestoredCookies";
+            changed = true;
+        }
+
+        if (!string.Equals(_appliedFooterAvatar, active.AvatarUrl, StringComparison.Ordinal))
+        {
+            _appliedFooterAvatar = active.AvatarUrl;
+            UiHelpers.SetProfilePicture(FooterAvatar, active.AvatarUrl);
+            changed = true;
+        }
+
+        if (changed)
+            ApplyLanguage();
     }
 
     /// <summary>账号页登录/切换账号后：刷新左下角登录状态与当前监控页的账号信息。</summary>
     private void CtripSession_SessionChanged(object? sender, EventArgs e)
     {
+        PriceAlertService.ResetSessionExpiredNotice();
         // 事件可能在账号页按钮点击/WebView 导航过程中触发，延后一拍再更新界面，避免重入。
         DispatcherQueue.TryEnqueue(RefreshAccountState);
     }
 
     private void RefreshAccountState()
     {
+        bool signedIn = CtripSession.IsSignedIn;
+        SavedAccountInfo? active = CtripSession.GetActiveAccount();
+
+        if (signedIn && active is not null && (active.Nickname.Length > 0 || active.AvatarUrl.Length > 0))
+        {
+            _footerNickname = active.Nickname;
+            _footerProfileStateKey = "Account.RestoredCookies";
+            FooterAvatar.DisplayName = _footerNickname;
+            if (!string.Equals(_appliedFooterAvatar, active.AvatarUrl, StringComparison.Ordinal))
+            {
+                _appliedFooterAvatar = active.AvatarUrl;
+                UiHelpers.SetProfilePicture(FooterAvatar, active.AvatarUrl);
+            }
+            ApplyLanguage();
+            _ = LoadFooterProfileAsync(force: true, silent: true);
+            return;
+        }
+
         _footerNickname = "";
-        _footerProfileStateKey = CtripSession.IsSignedIn
+        _appliedFooterAvatar = "";
+        _footerProfileStateKey = signedIn
             ? "Account.ProfileLoading"
             : "Account.NotSignedIn";
-        _profileLoadStarted = false;
         FooterAvatar.DisplayName = "";
-        FooterAvatar.ProfilePicture = null;
-        CtripProfileService.Reset();
-
-
+        UiHelpers.SetProfilePicture(FooterAvatar, "");
         ApplyLanguage();
-        _ = LoadFooterProfileAsync();
+
+        if (signedIn)
+            _ = LoadFooterProfileAsync(force: true, silent: false);
     }
 
     private void CtripSession_SessionCleared(object? sender, EventArgs e)
     {
+        PriceAlertService.ResetSessionExpiredNotice();
         DispatcherQueue.TryEnqueue(ResetAccountState);
+    }
+
+    /// <summary>弹出登录态过期提醒对话框，确认后直达账号管理页重新登录。</summary>
+    public void ShowSessionExpiredDialog() => _ = ShowSessionExpiredDialogAsync();
+
+    private async Task ShowSessionExpiredDialogAsync()
+    {
+        await _noticeDialogGate.WaitAsync();
+        try
+        {
+            if (!await WaitForDialogSlotAsync()) return;
+            // 等待期间如果用户已经在账号页完成了重新登录，不再打扰。
+            if (NavFrame.CurrentSourcePageType == typeof(AccountManagementPage)) return;
+
+            var dialog = new ContentDialog
+            {
+                XamlRoot = RootGrid.XamlRoot,
+                Title = AppLanguage.Get("Push.SessionExpiredTitle"),
+                Content = new TextBlock
+                {
+                    Text = AppLanguage.Get("Push.SessionExpiredMessage"),
+                    TextWrapping = TextWrapping.Wrap,
+                    MaxWidth = 420
+                },
+                PrimaryButtonText = AppLanguage.Get("Push.SessionExpiredAction"),
+                CloseButtonText = AppLanguage.Get("Push.SessionExpiredLater"),
+                DefaultButton = ContentDialogButton.Primary
+            };
+
+            if (await UiHelpers.ShowAnimatedDialogAsync(dialog, closeOnMouseBack: true) == ContentDialogResult.Primary)
+                NavigateToAccount();
+        }
+        catch (Exception)
+        {
+            // 窗口关闭或已有模态框时忽略。
+        }
+        finally
+        {
+            _noticeDialogGate.Release();
+        }
+    }
+
+    /// <summary>弹出已自动清理过期入住日期监控房型的汇总对话框。</summary>
+    public void ShowExpiredRoomsCleanedDialog(IReadOnlyList<WatchedRoomRecord> expiredRooms)
+    {
+        if (expiredRooms.Count == 0) return;
+        _ = ShowExpiredRoomsCleanedDialogAsync(expiredRooms);
+    }
+
+    private async Task ShowExpiredRoomsCleanedDialogAsync(IReadOnlyList<WatchedRoomRecord> expiredRooms)
+    {
+        await _noticeDialogGate.WaitAsync();
+        try
+        {
+            if (!await WaitForDialogSlotAsync()) return;
+
+            var panel = new StackPanel { Spacing = 10, MaxWidth = 440 };
+            panel.Children.Add(new TextBlock
+            {
+                Text = AppLanguage.Format("Price.ExpiredRoomsCleanedMessage", expiredRooms.Count),
+                TextWrapping = TextWrapping.Wrap
+            });
+
+            var listPanel = new StackPanel { Spacing = 4 };
+            foreach (WatchedRoomRecord room in expiredRooms)
+            {
+                string hotel = room.HotelName.Length > 0
+                    ? room.HotelName
+                    : AppLanguage.Format("Push.AlertHotelFallback", room.HotelId);
+                string stay = room.CheckOut.Length > 0 ? $"{room.CheckIn} ~ {room.CheckOut}" : room.CheckIn;
+                listPanel.Children.Add(new TextBlock
+                {
+                    Text = $"• {hotel} · {room.Name}（{stay}）",
+                    TextWrapping = TextWrapping.Wrap,
+                    Opacity = 0.85
+                });
+            }
+
+            panel.Children.Add(new ScrollViewer
+            {
+                MaxHeight = 200,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Content = listPanel
+            });
+
+            var dialog = new ContentDialog
+            {
+                XamlRoot = RootGrid.XamlRoot,
+                Title = AppLanguage.Get("Price.ExpiredRoomsCleanedTitle"),
+                Content = panel,
+                CloseButtonText = AppLanguage.Get("Common.GotIt"),
+                DefaultButton = ContentDialogButton.Close
+            };
+
+            await UiHelpers.ShowAnimatedDialogAsync(dialog, closeOnMouseBack: true);
+        }
+        catch (Exception)
+        {
+            // 窗口关闭或已有模态框时忽略。
+        }
+        finally
+        {
+            _noticeDialogGate.Release();
+        }
+    }
+
+    /// <summary>等待 XamlRoot 就绪且当前无其他 ContentDialog 占用，避免触发 WinUI 单弹窗并发异常。</summary>
+    private async Task<bool> WaitForDialogSlotAsync()
+    {
+        for (int i = 0; i < 60; i++)
+        {
+            if (RootGrid.XamlRoot is not null && GetOpenContentDialog() is null)
+                return true;
+
+            await Task.Delay(250);
+        }
+
+        return RootGrid.XamlRoot is not null && GetOpenContentDialog() is null;
     }
 
     private void ResetAccountState()
     {
+        _footerProfileVersion++;
         _footerNickname = "";
+        _appliedFooterAvatar = "";
         _footerProfileStateKey = "Account.NotSignedIn";
         _profileLoadStarted = true;
         FooterAvatar.DisplayName = "";
-        FooterAvatar.ProfilePicture = null;
+        UiHelpers.SetProfilePicture(FooterAvatar, "");
         CtripProfileService.Reset();
         _accountManagementPage?.ResetAfterSignOut();
 
@@ -747,18 +1273,25 @@ public sealed partial class MainWindow : Window
         AppTitleBar.Title = AppLanguage.Get("MainTitleBar.Title");
         AppTitleBar.Subtitle = DisplayVersion;
         if (_trayIcon is not null) _trayIcon.Tooltip = AppLanguage.Get("Tray.Tooltip");
-        Menu1.Content = AppLanguage.Get("MonitorMenu.Content");
-        Menu2.Content = AppLanguage.Get("AccountMenu.Content");
-        Menu3.Content = AppLanguage.Get("PushMenu.Content");
-        Menu4.Content = AppLanguage.Get("HistoryMenu.Content");
+        SetNavItemLabel(Menu1, Menu1Text, AppLanguage.Get("MonitorMenu.Content"));
+        SetNavItemLabel(Menu2, Menu2Text, AppLanguage.Get("AccountMenu.Content"));
+        SetNavItemLabel(Menu3, Menu3Text, AppLanguage.Get("PushMenu.Content"));
+        SetNavItemLabel(Menu4, Menu4Text, AppLanguage.Get("HistoryMenu.Content"));
 
         if (NavView.SettingsItem is NavigationViewItem settingsItem)
-            settingsItem.Content = AppLanguage.Get("SettingsItem.Content");
+        {
+            _settingsItemText ??= new TextBlock
+            {
+                VerticalAlignment = VerticalAlignment.Center,
+                TextLineBounds = TextLineBounds.Tight
+            };
+            SetNavItemLabel(settingsItem, _settingsItemText, AppLanguage.Get("SettingsItem.Content"));
+        }
 
         // 已登录但没读到昵称时显示“未设置用户名”，而不是“未登录”或“未登录携程”。
         string footerFallbackKey = _footerProfileStateKey switch
         {
-            "Account.ProfileUnavailable" => "Account.NameNotSet",
+            "Account.ProfileUnavailable" or "Account.RestoredCookies" => "Account.NameNotSet",
             _ => _footerProfileStateKey
         };
 
@@ -766,19 +1299,26 @@ public sealed partial class MainWindow : Window
             ? _footerNickname
             : AppLanguage.Get(footerFallbackKey);
         FooterAvatar.DisplayName = _footerNickname;
-
-        if (ProfileFooterItem.ContextFlyout is MenuFlyout profileMenu &&
-            profileMenu.Items.Count > 0 && profileMenu.Items[0] is MenuFlyoutItem signOutMenuItem)
-            signOutMenuItem.Text = AppLanguage.Get("Account.SignOut");
+        AutomationProperties.SetName(ProfileFooterItem, FooterNicknameText.Text);
 
         if (NavFrame.Content is ILocalizedPage localizedPage)
             localizedPage.ApplyLanguage();
     }
 
-    private async Task LoadFooterProfileAsync()
+    /// <summary>更新左侧导航项文本，并同步无障碍名称以便 UI 自动化与读屏器识别。</summary>
+    private static void SetNavItemLabel(NavigationViewItem item, TextBlock label, string text)
     {
-        if (_profileLoadStarted) return;
+        label.Text = text;
+        if (!ReferenceEquals(item.Content, label))
+            item.Content = label;
+        AutomationProperties.SetName(item, text);
+    }
+
+    private async Task LoadFooterProfileAsync(bool force = false, bool silent = false)
+    {
+        if (!force && _profileLoadStarted) return;
         _profileLoadStarted = true;
+        int version = ++_footerProfileVersion;
 
         if (!CtripSession.IsSignedIn)
         {
@@ -789,24 +1329,35 @@ public sealed partial class MainWindow : Window
         try
         {
             CtripUserProfile? profile = await CtripProfileService.GetProfileAsync();
-            if (!CtripSession.IsSignedIn) return;
+            if (version != _footerProfileVersion || !CtripSession.IsSignedIn) return;
 
             if (profile is null)
             {
-                _footerProfileStateKey = "Account.ProfileUnavailable";
-                ApplyLanguage();
+                if (!silent)
+                {
+                    _footerProfileStateKey = "Account.ProfileUnavailable";
+                    ApplyLanguage();
+                }
+                PriceAlertService.NotifySessionExpired("profile API returned empty while signed in");
                 return;
             }
 
             _footerNickname = profile.Nickname;
             FooterAvatar.DisplayName = _footerNickname;
-            UiHelpers.SetProfilePicture(FooterAvatar, profile.AvatarUrl);
-            _footerProfileStateKey = "Account.ProfileUnavailable";
+            if (profile.AvatarUrl != _appliedFooterAvatar)
+            {
+                _appliedFooterAvatar = profile.AvatarUrl;
+                UiHelpers.SetProfilePicture(FooterAvatar, profile.AvatarUrl);
+            }
+            _footerProfileStateKey = "Account.RestoredCookies";
             ApplyLanguage();
         }
-        catch
+        catch (Exception ex)
         {
-            if (!CtripSession.IsSignedIn) return;
+            if (version != _footerProfileVersion || !CtripSession.IsSignedIn) return;
+            if (PriceAlertService.IsSessionExpiredException(ex))
+                PriceAlertService.NotifySessionExpired(ex.Message);
+            if (silent) return;
             _footerProfileStateKey = "Account.ProfileUnavailable";
             ApplyLanguage();
         }
@@ -819,9 +1370,9 @@ public sealed partial class MainWindow : Window
     private const int MinimumWindowWidth = 800;
     private const int MinimumWindowHeight = 600;
 
-    /// <summary>首次启动（尚未完成引导）时使用的默认窗口尺寸。</summary>
-    private const int FirstRunWindowWidth = 1600;
-    private const int FirstRunWindowHeight = 1060;
+    /// <summary>首次启动（或未保存过窗口尺寸）时使用的默认窗口逻辑尺寸（DIP，按当前屏幕 DPI 缩放）。</summary>
+    private const int FirstRunWindowWidthDip = 1044;
+    private const int FirstRunWindowHeightDip = 764;
 
     /// <summary>
     /// 设置窗口最小尺寸。最小值不能超过当前显示器的工作区，否则窗口会永远比屏幕大：
@@ -848,16 +1399,23 @@ public sealed partial class MainWindow : Window
         RectInt32 workArea = DisplayArea.GetFromWindowId(appWindow.Id, DisplayAreaFallback.Primary).WorkArea;
         // AppSettings 里的尺寸已经夹在 [600, 10000]，这里再夹到工作区，
         // 避免工作区比最小尺寸还小时 Math.Clamp 的 min > max 异常。
-        // 首次启动（未完成首启引导）使用固定的首次启动尺寸；完成引导后按上次关闭时大小恢复。
-        bool firstRun = !OnboardingStore.IsCompleted;
-        int desiredWidth = firstRun ? FirstRunWindowWidth : AppSettings.WindowWidth;
-        int desiredHeight = firstRun ? FirstRunWindowHeight : AppSettings.WindowHeight;
+        // 首次启动（未完成首启引导或尚未保存过尺寸）按逻辑像素 DIP × 当前显示器 DPI 换算，
+        // 保证 100%/150%/200% 缩放下都呈现一致的默认布局；完成引导后按上次关闭时大小恢复。
+        IntPtr hwnd = WindowNative.GetWindowHandle(this);
+        double scale = GetWindowScaleFactor(hwnd);
+        bool useFirstRunSize = !OnboardingStore.IsCompleted || !AppSettings.HasSavedWindowSize;
+        int desiredWidth = useFirstRunSize
+            ? (int)Math.Round(FirstRunWindowWidthDip * scale)
+            : AppSettings.WindowWidth;
+        int desiredHeight = useFirstRunSize
+            ? (int)Math.Round(FirstRunWindowHeightDip * scale)
+            : AppSettings.WindowHeight;
         int width = Math.Min(workArea.Width, Math.Max(MinimumWindowWidth, desiredWidth));
         int height = Math.Min(workArea.Height, Math.Max(MinimumWindowHeight, desiredHeight));
 
         // 用 Win32 外框尺寸，保证“关多大、开多大”。
         SetWindowPos(
-            WindowNative.GetWindowHandle(this),
+            hwnd,
             IntPtr.Zero,
             workArea.X + (workArea.Width - width) / 2,
             workArea.Y + (workArea.Height - height) / 2,
@@ -865,6 +1423,22 @@ public sealed partial class MainWindow : Window
             height,
             SwpNoZOrder | SwpNoActivate);
     }
+
+    private static double GetWindowScaleFactor(IntPtr hwnd)
+    {
+        try
+        {
+            uint dpi = hwnd != IntPtr.Zero ? GetDpiForWindow(hwnd) : 96u;
+            return dpi > 0 ? dpi / 96.0 : 1.0;
+        }
+        catch (Exception)
+        {
+            return 1.0;
+        }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hwnd);
 
     private const uint SwpNoZOrder = 0x0004;
     private const uint SwpNoActivate = 0x0010;
@@ -967,7 +1541,7 @@ public sealed partial class MainWindow : Window
                 DefaultButton = ContentDialogButton.Primary
             };
 
-            ContentDialogResult result = await dialog.ShowAsync();
+            ContentDialogResult result = await UiHelpers.ShowAnimatedDialogAsync(dialog);
             return (result switch
             {
                 ContentDialogResult.Primary => true,
@@ -985,6 +1559,7 @@ public sealed partial class MainWindow : Window
     {
         try
         {
+            TaskbarBadgeService.OnWindowHiddenToTray();
             TryGetAppWindow()?.Hide();
         }
         catch (Exception)
@@ -995,6 +1570,7 @@ public sealed partial class MainWindow : Window
     private void ShutdownApplication()
     {
         Logger.Info("Application shutting down.");
+        PriceMonitorPage.CurrentInstance?.CancelPendingRefresh(disposeWatcher: true);
         WidgetBridge.MarkAppExited();
 
         _ = Task.Run(async () =>
@@ -1004,6 +1580,8 @@ public sealed partial class MainWindow : Window
         });
 
         try { _accountManagementPage?.CloseBrowser(); } catch (Exception) { }
+        try { PriceAlertService.DisposeSoundPlayer(); } catch (Exception) { }
+        try { TaskbarBadgeService.ClearAndDispose(); } catch (Exception) { }
         try { _trayIcon?.Dispose(); } catch (Exception) { }
         _trayIcon = null;
 

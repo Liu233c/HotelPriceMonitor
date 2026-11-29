@@ -5,31 +5,111 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace ctripHotelMonitor.Ctrip;
 
+/// <summary>已保存的携程账号摘要（供账号管理页与左下角快捷切号菜单展示）。</summary>
+internal sealed record SavedAccountInfo(
+    string Id,
+    string Nickname,
+    string AvatarUrl,
+    string Level,
+    int CookieCount,
+    bool IsActive);
+
 internal static partial class CtripSession
 {
+    private static readonly object StoreGate = new();
     private static CookieContainer _cookieContainer = new();
-    private static readonly string SessionFile = Path.Combine(
+
+    private static readonly string LegacySessionFile = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ctripHotelMonitor", "ctrip-session.dat");
+    private static readonly string AccountsFile = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ctripHotelMonitor", "ctrip-accounts.dat");
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("ctripHotelMonitor.CookieStore.v1");
+
     private sealed record StoredCookie(string Name, string Value, string Path, DateTime Expires, bool Secure, bool HttpOnly);
+
+    private sealed class StoredAccount
+    {
+        public string Id { get; set; } = "";
+        public string Nickname { get; set; } = "";
+        public string AvatarUrl { get; set; } = "";
+        public string Level { get; set; } = "";
+        public List<StoredCookie> Cookies { get; set; } = new();
+    }
+
+    private sealed class StoredAccountStore
+    {
+        public string ActiveAccountId { get; set; } = "";
+        public List<StoredAccount> Accounts { get; set; } = new();
+    }
+
+    private static List<StoredAccount> _accounts = new();
+    private static string _activeAccountId = "";
 
     public static CookieContainer CookieContainer => _cookieContainer;
     public static int RestoredCookieCount { get; private set; }
 
-    /// <summary>退出登录（清空会话）时触发。</summary>
+    /// <summary>当前活跃账号 ID；未登录时为空。</summary>
+    public static string ActiveAccountId => _activeAccountId;
+
+    /// <summary>启动加载本地会话时是否检测到登录票据 cticket 已过期。</summary>
+    public static bool ExpiredOnLoad { get; private set; }
+
+    /// <summary>退出登录且不再有可用活跃账号时触发。</summary>
     public static event EventHandler? SessionCleared;
 
     /// <summary>登录态 Cookie 发生变化（登录 / 切换账号）时触发，供各页面刷新账号显示。</summary>
     public static event EventHandler? SessionChanged;
 
+    /// <summary>已保存账号列表、资料或选中项变化时触发，供账号管理页与快捷菜单刷新。</summary>
+    public static event EventHandler? AccountsChanged;
+
+    /// <summary>CookieContainer 实例被替换时触发，供 HTTP 连接池刷新容器引用。</summary>
+    internal static event Action? ContainerReplaced;
+
     private static string _authSignature = "";
+
+    /// <summary>当前已加载会话的登录态 Cookie 签名（仅比较 Name=Value，忽略过期时间滑动刷新）。</summary>
+    public static string CurrentAuthSignature => _authSignature;
+
+    /// <summary>获取所有已保存账号的只读快照。</summary>
+    public static IReadOnlyList<SavedAccountInfo> GetSavedAccounts()
+    {
+        lock (StoreGate)
+        {
+            var list = new List<SavedAccountInfo>(_accounts.Count);
+            foreach (StoredAccount account in _accounts)
+            {
+                int validCount = account.Cookies.Count(item => item.Expires == DateTime.MinValue || item.Expires > DateTime.UtcNow);
+                list.Add(new SavedAccountInfo(
+                    account.Id,
+                    account.Nickname,
+                    account.AvatarUrl,
+                    account.Level,
+                    validCount,
+                    string.Equals(account.Id, _activeAccountId, StringComparison.Ordinal)));
+            }
+            return list;
+        }
+    }
+
+    /// <summary>获取当前活跃账号摘要；无活跃账号时返回 null。</summary>
+    public static SavedAccountInfo? GetActiveAccount()
+    {
+        lock (StoreGate)
+        {
+            StoredAccount? active = _accounts.FirstOrDefault(a => string.Equals(a.Id, _activeAccountId, StringComparison.Ordinal));
+            if (active is null) return null;
+
+            int validCount = active.Cookies.Count(item => item.Expires == DateTime.MinValue || item.Expires > DateTime.UtcNow);
+            return new SavedAccountInfo(active.Id, active.Nickname, active.AvatarUrl, active.Level, validCount, true);
+        }
+    }
 
     public static void RestoreToWebView(CoreWebView2 coreWebView)
     {
@@ -49,12 +129,18 @@ internal static partial class CtripSession
         }
     }
 
-    public static bool ReplaceCookies(IEnumerable<Cookie> cookies)
+    /// <summary>
+    /// 用 WebView2 同步到的 Cookie 更新当前账号；当 <paramref name="createNewSlot"/> 为 true 时
+    /// （添加新账号流程中检测到新的登录票据），自动保存为新账号（若与已有账号同用户则更新原槽位）并切为当前活跃账号。
+    /// </summary>
+    public static bool ReplaceCookies(IEnumerable<Cookie> cookies, bool createNewSlot = false)
     {
-        ResetContainer();
+        List<Cookie> cookieList = cookies.ToList();
         var target = CookieUri;
-        var stored = new List<StoredCookie>();
-        foreach (Cookie cookie in cookies)
+        var stored = new List<StoredCookie>(cookieList.Count);
+        var normalizedCookies = new List<Cookie>(cookieList.Count);
+
+        foreach (Cookie cookie in cookieList)
         {
             try
             {
@@ -64,90 +150,383 @@ internal static partial class CtripSession
                     HttpOnly = cookie.HttpOnly,
                     Expires = cookie.Expires
                 };
-                _cookieContainer.Add(target, normalized);
+                normalizedCookies.Add(normalized);
                 stored.Add(new StoredCookie(normalized.Name, normalized.Value, normalized.Path, normalized.Expires, normalized.Secure, normalized.HttpOnly));
             }
             catch (CookieException) { }
         }
 
-        RestoredCookieCount = stored.Count;
-        bool saved = Persist(stored);
+        bool hasAuthTicket = normalizedCookies.Any(c =>
+            string.Equals(c.Name, "cticket", StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(c.Value));
 
-        string authSignature = BuildAuthSignature(cookies);
-        if (saved && stored.Count > 0 && authSignature != _authSignature)
+        bool saved;
+        bool shouldFireSessionChanged = false;
+        bool shouldFireAccountsChanged = false;
+
+        lock (StoreGate)
         {
-            _authSignature = authSignature;
-            SessionChanged?.Invoke(null, EventArgs.Empty);
+            StoredAccount? targetAccount = null;
+            if (createNewSlot)
+            {
+                if (!hasAuthTicket)
+                    return false;
+
+                targetAccount = FindMatchingAccountLocked(normalizedCookies);
+                if (targetAccount is null)
+                {
+                    targetAccount = new StoredAccount { Id = Guid.NewGuid().ToString("N") };
+                    _accounts.Add(targetAccount);
+                }
+
+                targetAccount.Cookies = stored;
+                _activeAccountId = targetAccount.Id;
+                shouldFireAccountsChanged = true;
+            }
+            else
+            {
+                targetAccount = _accounts.FirstOrDefault(a => string.Equals(a.Id, _activeAccountId, StringComparison.Ordinal));
+                if (targetAccount is null && hasAuthTicket)
+                {
+                    targetAccount = FindMatchingAccountLocked(normalizedCookies);
+                    if (targetAccount is null)
+                    {
+                        targetAccount = new StoredAccount { Id = Guid.NewGuid().ToString("N") };
+                        _accounts.Add(targetAccount);
+                    }
+                    _activeAccountId = targetAccount.Id;
+                    shouldFireAccountsChanged = true;
+                }
+
+                if (targetAccount is not null)
+                    targetAccount.Cookies = stored;
+            }
+
+            ResetContainer();
+            foreach (Cookie normalized in normalizedCookies)
+            {
+                try { _cookieContainer.Add(target, normalized); }
+                catch (CookieException) { }
+            }
+
+            RestoredCookieCount = stored.Count;
+            saved = PersistAccountsLocked();
+            if (IsSignedIn)
+                ExpiredOnLoad = false;
+
+            string authSignature = BuildAuthSignature(normalizedCookies);
+            if (saved && stored.Count > 0 && (createNewSlot || authSignature != _authSignature))
+            {
+                _authSignature = authSignature;
+                CtripProfileService.Reset();
+                shouldFireSessionChanged = true;
+            }
         }
+
+        if (shouldFireAccountsChanged)
+            AccountsChanged?.Invoke(null, EventArgs.Empty);
+        if (shouldFireSessionChanged)
+            SessionChanged?.Invoke(null, EventArgs.Empty);
 
         return saved;
     }
 
+    /// <summary>切换到已保存的指定账号；切换成功返回 true。</summary>
+    public static bool SwitchAccount(string accountId)
+    {
+        if (string.IsNullOrWhiteSpace(accountId)) return false;
+
+        lock (StoreGate)
+        {
+            if (string.Equals(_activeAccountId, accountId, StringComparison.Ordinal))
+                return false;
+
+            StoredAccount? targetAccount = _accounts.FirstOrDefault(a => string.Equals(a.Id, accountId, StringComparison.Ordinal));
+            if (targetAccount is null)
+                return false;
+
+            _activeAccountId = targetAccount.Id;
+            LoadAccountIntoContainerLocked(targetAccount);
+            PersistAccountsLocked();
+            CtripProfileService.Reset();
+        }
+
+        AccountsChanged?.Invoke(null, EventArgs.Empty);
+        SessionChanged?.Invoke(null, EventArgs.Empty);
+        return true;
+    }
+
+    /// <summary>移除指定账号；若移除的是当前活跃账号，有其余账号时自动切到下一个，无剩余账号时回到未登录态。</summary>
+    public static bool RemoveAccount(string accountId)
+    {
+        if (string.IsNullOrWhiteSpace(accountId)) return false;
+
+        bool switchedToAnother = false;
+        bool clearedAll = false;
+
+        lock (StoreGate)
+        {
+            int idx = _accounts.FindIndex(a => string.Equals(a.Id, accountId, StringComparison.Ordinal));
+            if (idx < 0) return false;
+
+            bool wasActive = string.Equals(_accounts[idx].Id, _activeAccountId, StringComparison.Ordinal);
+            _accounts.RemoveAt(idx);
+
+            if (wasActive)
+            {
+                if (_accounts.Count > 0)
+                {
+                    StoredAccount next = _accounts[0];
+                    _activeAccountId = next.Id;
+                    LoadAccountIntoContainerLocked(next);
+                    CtripProfileService.Reset();
+                    switchedToAnother = true;
+                }
+                else
+                {
+                    _activeAccountId = "";
+                    ResetContainer();
+                    RestoredCookieCount = 0;
+                    _authSignature = "";
+                    ExpiredOnLoad = false;
+                    CtripProfileService.Reset();
+                    clearedAll = true;
+                }
+            }
+
+            PersistAccountsLocked();
+        }
+
+        AccountsChanged?.Invoke(null, EventArgs.Empty);
+        if (switchedToAnother)
+            SessionChanged?.Invoke(null, EventArgs.Empty);
+        else if (clearedAll)
+            SessionCleared?.Invoke(null, EventArgs.Empty);
+
+        return true;
+    }
+
+    /// <summary>将刚拉取到的昵称、头像与会员等级回写到当前活跃账号缓存中，供列表与快捷菜单即时展示。</summary>
+    public static void UpdateActiveAccountProfile(CtripUserProfile profile)
+    {
+        bool changed = false;
+        lock (StoreGate)
+        {
+            StoredAccount? active = _accounts.FirstOrDefault(a => string.Equals(a.Id, _activeAccountId, StringComparison.Ordinal));
+            if (active is null) return;
+
+            if (!string.Equals(active.Nickname, profile.Nickname, StringComparison.Ordinal) ||
+                !string.Equals(active.AvatarUrl, profile.AvatarUrl, StringComparison.Ordinal) ||
+                !string.Equals(active.Level, profile.Level, StringComparison.Ordinal))
+            {
+                active.Nickname = profile.Nickname;
+                active.AvatarUrl = profile.AvatarUrl;
+                active.Level = profile.Level;
+                PersistAccountsLocked();
+                changed = true;
+            }
+        }
+
+        if (changed)
+            AccountsChanged?.Invoke(null, EventArgs.Empty);
+    }
+
+    private static StoredAccount? FindMatchingAccountLocked(List<Cookie> cookies)
+    {
+        string? uid = cookies.FirstOrDefault(c =>
+            string.Equals(c.Name, "login_uid", StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(c.Value))?.Value;
+        string? ticket = cookies.FirstOrDefault(c =>
+            string.Equals(c.Name, "cticket", StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(c.Value))?.Value;
+
+        foreach (StoredAccount account in _accounts)
+        {
+            if (!string.IsNullOrWhiteSpace(uid) &&
+                account.Cookies.Any(c => string.Equals(c.Name, "login_uid", StringComparison.OrdinalIgnoreCase) &&
+                                         string.Equals(c.Value, uid, StringComparison.Ordinal)))
+            {
+                return account;
+            }
+
+            if (!string.IsNullOrWhiteSpace(ticket) &&
+                account.Cookies.Any(c => string.Equals(c.Name, "cticket", StringComparison.OrdinalIgnoreCase) &&
+                                         string.Equals(c.Value, ticket, StringComparison.Ordinal)))
+            {
+                return account;
+            }
+        }
+
+        return null;
+    }
+
+    private static void LoadAccountIntoContainerLocked(StoredAccount account)
+    {
+        ResetContainer();
+        var target = CookieUri;
+        var loadedCookies = new List<Cookie>(account.Cookies.Count);
+        bool sawExpiredAuthTicket = false;
+
+        foreach (StoredCookie item in account.Cookies)
+        {
+            if (item.Expires != DateTime.MinValue && item.Expires <= DateTime.UtcNow)
+            {
+                if (string.Equals(item.Name, "cticket", StringComparison.OrdinalIgnoreCase))
+                    sawExpiredAuthTicket = true;
+                continue;
+            }
+
+            try
+            {
+                Cookie cookie = new(item.Name, item.Value, NormalizePath(item.Path), target.Host)
+                {
+                    Expires = item.Expires,
+                    Secure = item.Secure,
+                    HttpOnly = item.HttpOnly
+                };
+                _cookieContainer.Add(target, cookie);
+                loadedCookies.Add(cookie);
+            }
+            catch (CookieException) { }
+        }
+
+        RestoredCookieCount = loadedCookies.Count;
+        _authSignature = BuildAuthSignature(loadedCookies);
+        ExpiredOnLoad = sawExpiredAuthTicket && !IsSignedIn;
+    }
+
     /// <summary>CookieContainer 不提供清空 API，只能替换实例。</summary>
-    private static void ResetContainer() => _cookieContainer = new CookieContainer();
+    private static void ResetContainer()
+    {
+        _cookieContainer = new CookieContainer();
+        ContainerReplaced?.Invoke();
+    }
 
     private static string NormalizePath(string? path) => string.IsNullOrEmpty(path) ? "/" : path;
 
-    /// <summary>读取本地会话 Cookie：按设置识别加密或明文，格式不一致时按设置重写。</summary>
+    /// <summary>读取本地多账号会话（不存在时自动从旧版单账号 ctrip-session.dat 无损迁移）；按设置识别加密或明文。</summary>
     public static void Load()
     {
-        try
+        lock (StoreGate)
         {
-            if (!File.Exists(SessionFile)) return;
-
-            byte[] raw = File.ReadAllBytes(SessionFile);
-            bool isPlainText = raw.Length > 0 && (raw[0] == (byte)'[' || raw[0] == (byte)'{');
-
-            List<StoredCookie>? stored = isPlainText ? TryDeserialize(raw) : TryUnprotect(raw);
-            if (stored is null) return;
-
-            if (isPlainText != !AppSettings.EncryptCookies) Persist(stored);
-
-            ResetContainer();
-            var target = CookieUri;
-            foreach (var item in stored)
+            try
             {
-                if (item.Expires != DateTime.MinValue && item.Expires <= DateTime.UtcNow) continue;
-                try
+                if (File.Exists(AccountsFile))
                 {
-                    Cookie cookie = new(item.Name, item.Value, NormalizePath(item.Path), target.Host)
+                    byte[] raw = File.ReadAllBytes(AccountsFile);
+                    ReadOnlySpan<byte> payload = StripUtf8Bom(raw);
+                    bool isPlainText = payload.Length > 0 && (payload[0] == (byte)'{' || payload[0] == (byte)'[');
+                    StoredAccountStore? store = isPlainText ? TryDeserializeStore(payload) : TryUnprotectStore(raw);
+                    if (store is not null)
                     {
-                        Expires = item.Expires,
-                        Secure = item.Secure,
-                        HttpOnly = item.HttpOnly
-                    };
-                    _cookieContainer.Add(target, cookie);
-                }
-                catch (CookieException) { }
-            }
+                        _accounts = store.Accounts ?? new List<StoredAccount>();
+                        foreach (StoredAccount acc in _accounts)
+                        {
+                            if (string.IsNullOrWhiteSpace(acc.Id))
+                                acc.Id = Guid.NewGuid().ToString("N");
+                            acc.Cookies ??= new List<StoredCookie>();
+                        }
 
-            RestoredCookieCount = stored.Count(item => item.Expires == DateTime.MinValue || item.Expires > DateTime.UtcNow);
-        }
-        catch
-        {
-            ResetContainer();
-            RestoredCookieCount = 0;
+                        StoredAccount? active = _accounts.FirstOrDefault(a => string.Equals(a.Id, store.ActiveAccountId, StringComparison.Ordinal))
+                                                ?? _accounts.FirstOrDefault();
+                        _activeAccountId = active?.Id ?? "";
+                        if (active is not null)
+                            LoadAccountIntoContainerLocked(active);
+                        else
+                        {
+                            ResetContainer();
+                            RestoredCookieCount = 0;
+                            _authSignature = "";
+                            ExpiredOnLoad = false;
+                        }
+
+                        if (isPlainText != !AppSettings.EncryptCookies)
+                            PersistAccountsLocked();
+                        return;
+                    }
+                }
+
+                // 兼容旧版单账号文件：自动迁移为多账号存储中的首个账号。
+                if (!File.Exists(LegacySessionFile)) return;
+
+                byte[] legacyRaw = File.ReadAllBytes(LegacySessionFile);
+                ReadOnlySpan<byte> legacyPayload = StripUtf8Bom(legacyRaw);
+                bool legacyPlain = legacyPayload.Length > 0 && (legacyPayload[0] == (byte)'[' || legacyPayload[0] == (byte)'{');
+                List<StoredCookie>? legacyStored = legacyPlain ? TryDeserializeLegacy(legacyPayload) : TryUnprotectLegacy(legacyRaw);
+                if (legacyStored is null || legacyStored.Count == 0) return;
+
+                var migrated = new StoredAccount
+                {
+                    Id = Guid.NewGuid().ToString("N"),
+                    Cookies = legacyStored
+                };
+                _accounts = new List<StoredAccount> { migrated };
+                _activeAccountId = migrated.Id;
+                LoadAccountIntoContainerLocked(migrated);
+                PersistAccountsLocked();
+            }
+            catch
+            {
+                _accounts = new List<StoredAccount>();
+                _activeAccountId = "";
+                ResetContainer();
+                RestoredCookieCount = 0;
+                _authSignature = "";
+                ExpiredOnLoad = false;
+            }
         }
     }
 
-    private static List<StoredCookie>? TryDeserialize(byte[] data)
+    private static ReadOnlySpan<byte> StripUtf8Bom(byte[] data) =>
+        data.Length >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF
+            ? data.AsSpan(3)
+            : data.AsSpan();
+
+    private static StoredAccountStore? TryDeserializeStore(ReadOnlySpan<byte> data)
+    {
+        try { return JsonSerializer.Deserialize(data, CtripSessionJsonContext.Default.StoredAccountStore); }
+        catch (Exception) { return null; }
+    }
+
+    private static StoredAccountStore? TryUnprotectStore(byte[] data)
+    {
+        try { return JsonSerializer.Deserialize(Unprotect(data), CtripSessionJsonContext.Default.StoredAccountStore); }
+        catch (Exception) { return null; }
+    }
+
+    private static List<StoredCookie>? TryDeserializeLegacy(ReadOnlySpan<byte> data)
     {
         try { return JsonSerializer.Deserialize(data, CtripSessionJsonContext.Default.ListStoredCookie); }
         catch (Exception) { return null; }
     }
 
-    private static List<StoredCookie>? TryUnprotect(byte[] data)
+    private static List<StoredCookie>? TryUnprotectLegacy(byte[] data)
     {
         try { return JsonSerializer.Deserialize(Unprotect(data), CtripSessionJsonContext.Default.ListStoredCookie); }
         catch (Exception) { return null; }
     }
 
+    /// <summary>退出当前活跃账号；若还有其他已保存账号则自动切到下一个，否则彻底清空会话。</summary>
     public static void Clear()
     {
-        ResetContainer();
-        RestoredCookieCount = 0;
-        _authSignature = "";
-        try { if (File.Exists(SessionFile)) File.Delete(SessionFile); } catch { }
+        string activeId = _activeAccountId;
+        if (activeId.Length > 0 && RemoveAccount(activeId))
+            return;
+
+        lock (StoreGate)
+        {
+            _accounts.Clear();
+            _activeAccountId = "";
+            ResetContainer();
+            RestoredCookieCount = 0;
+            _authSignature = "";
+            ExpiredOnLoad = false;
+            CtripProfileService.Reset();
+            try { if (File.Exists(AccountsFile)) File.Delete(AccountsFile); } catch { }
+            try { if (File.Exists(LegacySessionFile)) File.Delete(LegacySessionFile); } catch { }
+        }
+
+        AccountsChanged?.Invoke(null, EventArgs.Empty);
         SessionCleared?.Invoke(null, EventArgs.Empty);
     }
 
@@ -182,12 +561,17 @@ internal static partial class CtripSession
     }
 
     /// <summary>登录态相关 Cookie 的名称特征（携程用 cticket / uid / GUID 等标识登录）。</summary>
-    public static readonly System.Text.RegularExpressions.Regex AuthCookiePattern =
-        new("ticket|login|uid|guid|token|auth", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    [System.Text.RegularExpressions.GeneratedRegex("ticket|login|uid|guid|token|auth", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex AuthCookieRegex();
 
-    /// <summary>仅登录态 Cookie 的签名，用于判断是否需要刷新账号信息。</summary>
+    /// <summary>仅登录态 Cookie 的键值签名（忽略 Expires 滑动续期），用于判断账号/登录票据是否真正变化。</summary>
     public static string BuildAuthSignature(IEnumerable<Cookie> cookies) =>
-        BuildCookieSignature(cookies.Where(cookie => AuthCookiePattern.IsMatch(cookie.Name)));
+        string.Join("\n", cookies
+            .Where(cookie => AuthCookieRegex().IsMatch(cookie.Name))
+            .OrderBy(cookie => cookie.Name, StringComparer.Ordinal)
+            .ThenBy(cookie => cookie.Value, StringComparer.Ordinal)
+            .Select(cookie => $"{cookie.Name}={cookie.Value}")
+            .Distinct(StringComparer.Ordinal));
 
     /// <summary>用于判断 Cookie 是否发生变化的稳定签名。</summary>
     public static string BuildCookieSignature(IEnumerable<Cookie> cookies) =>
@@ -196,86 +580,53 @@ internal static partial class CtripSession
             .ThenBy(cookie => cookie.Path, StringComparer.Ordinal)
             .Select(cookie => $"{cookie.Name}={cookie.Value};{cookie.Path};{cookie.Expires:O}"));
 
-    /// <summary>按当前“Cookie 加密”设置重写本地会话文件（切换开关后调用）。</summary>
+    /// <summary>按当前“Cookie 加密”设置重写本地多账号会话文件（切换开关后调用）。</summary>
     public static bool Repersist()
     {
-        var target = CookieUri;
-        var stored = new List<StoredCookie>();
-        foreach (Cookie cookie in _cookieContainer.GetCookies(target))
-            stored.Add(new StoredCookie(cookie.Name, cookie.Value, NormalizePath(cookie.Path), cookie.Expires, cookie.Secure, cookie.HttpOnly));
-
-        return Persist(stored);
+        lock (StoreGate)
+        {
+            bool saved = PersistAccountsLocked();
+            if (saved)
+            {
+                try { if (File.Exists(LegacySessionFile)) File.Delete(LegacySessionFile); } catch { }
+            }
+            return saved;
+        }
     }
 
-    private static bool Persist(List<StoredCookie> cookies)
+    private static bool PersistAccountsLocked()
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(SessionFile)!);
-            byte[] payload = JsonSerializer.SerializeToUtf8Bytes(cookies, CtripSessionJsonContext.Default.ListStoredCookie);
-            if (AppSettings.EncryptCookies)
-                payload = Transform(payload, protect: true);
+            if (_accounts.Count == 0)
+            {
+                try { if (File.Exists(AccountsFile)) File.Delete(AccountsFile); } catch { }
+                try { if (File.Exists(LegacySessionFile)) File.Delete(LegacySessionFile); } catch { }
+                return true;
+            }
 
-            var temp = SessionFile + ".tmp";
-            File.WriteAllBytes(temp, payload);
-            File.Move(temp, SessionFile, overwrite: true);
-            return true;
+            var store = new StoredAccountStore
+            {
+                ActiveAccountId = _activeAccountId,
+                Accounts = _accounts
+            };
+            byte[] payload = JsonSerializer.SerializeToUtf8Bytes(store, CtripSessionJsonContext.Default.StoredAccountStore);
+            if (AppSettings.EncryptCookies)
+                payload = DpapiHelper.Protect(payload, Entropy);
+
+            bool ok = LocalJsonFile.WriteBytes(AccountsFile, payload);
+            if (ok)
+            {
+                try { if (File.Exists(LegacySessionFile)) File.Delete(LegacySessionFile); } catch { }
+            }
+            return ok;
         }
         catch { return false; }
     }
 
+    [JsonSerializable(typeof(StoredAccountStore))]
     [JsonSerializable(typeof(List<StoredCookie>))]
     private partial class CtripSessionJsonContext : JsonSerializerContext { }
 
-    private static byte[] Unprotect(byte[] data) => Transform(data, protect: false);
-
-    private static byte[] Transform(byte[] data, bool protect) => Transform(data, protect, Entropy);
-
-    private static byte[] Transform(byte[] data, bool protect, byte[] entropyValue)
-    {
-        var input = new DataBlob(data);
-        var entropy = new DataBlob(entropyValue);
-        try
-        {
-            DATA_BLOB output;
-            bool success;
-            if (protect) success = CryptProtectData(ref input.Blob, null, ref entropy.Blob, IntPtr.Zero, IntPtr.Zero, 1, out output);
-            else success = CryptUnprotectData(ref input.Blob, IntPtr.Zero, ref entropy.Blob, IntPtr.Zero, IntPtr.Zero, 1, out output);
-            if (!success) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
-            try
-            {
-                var result = new byte[output.cbData];
-                Marshal.Copy(output.pbData, result, 0, result.Length);
-                return result;
-            }
-            finally { LocalFree(output.pbData); }
-        }
-        finally { input.Dispose(); entropy.Dispose(); }
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct DATA_BLOB { public int cbData; public IntPtr pbData; }
-
-    private sealed class DataBlob : IDisposable
-    {
-        public DATA_BLOB Blob;
-        public DataBlob(byte[] value)
-        {
-            Blob.cbData = value.Length;
-            Blob.pbData = Marshal.AllocHGlobal(value.Length);
-            Marshal.Copy(value, 0, Blob.pbData, value.Length);
-        }
-        public void Dispose() { if (Blob.pbData != IntPtr.Zero) Marshal.FreeHGlobal(Blob.pbData); }
-    }
-
-    [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CryptProtectData(ref DATA_BLOB input, string? description, ref DATA_BLOB entropy, IntPtr reserved, IntPtr prompt, uint flags, out DATA_BLOB output);
-
-    [DllImport("crypt32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CryptUnprotectData(ref DATA_BLOB input, IntPtr description, ref DATA_BLOB entropy, IntPtr reserved, IntPtr prompt, uint flags, out DATA_BLOB output);
-
-    [DllImport("kernel32.dll")]
-    private static extern IntPtr LocalFree(IntPtr memory);
+    private static byte[] Unprotect(byte[] data) => DpapiHelper.Unprotect(data, Entropy);
 }

@@ -15,6 +15,12 @@ public sealed class PriceDropRecord
 
     public string RoomName { get; set; } = "";
 
+    /// <summary>入住日期（yyyy-MM-dd）；旧记录为空。</summary>
+    public string CheckIn { get; set; } = "";
+
+    /// <summary>退房日期（yyyy-MM-dd）；旧记录为空。</summary>
+    public string CheckOut { get; set; } = "";
+
     public double OldPrice { get; set; }
 
     public double NewPrice { get; set; }
@@ -62,8 +68,20 @@ internal static class PriceDropStore
             {
                 EnsureLoadedLocked();
                 EnsureDemoLocked();
-                return _drops;
+                return _drops.ToArray();
             }
+        }
+    }
+
+    /// <summary>强制从磁盘重新读取最新降价记录（供独立常驻的小组件进程调用）。</summary>
+    public static void Reload()
+    {
+        lock (Gate)
+        {
+            _loaded = false;
+            _demoChecked = false;
+            EnsureLoadedLocked();
+            EnsureDemoLocked();
         }
     }
 
@@ -100,39 +118,15 @@ internal static class PriceDropStore
         }
     }
 
-    private static void EnsureLoaded()
-    {
-        lock (Gate)
-        {
-            EnsureLoadedLocked();
-        }
-    }
-
     private static void EnsureLoadedLocked()
     {
         if (_loaded) return;
         _loaded = true;
 
-        try
-        {
-            if (!File.Exists(FilePath))
-            {
-                _drops = new List<PriceDropRecord>();
-                return;
-            }
-
-            byte[] raw = File.ReadAllBytes(FilePath);
-            int offset = raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF ? 3 : 0;
-            _drops = JsonSerializer.Deserialize(raw.AsSpan(offset), AppJsonContext.Default.ListPriceDropRecord) ?? new List<PriceDropRecord>();
-            _drops = _drops
-                .OrderBy(item => item.Timestamp)
-                .TakeLast(MaxRecords)
-                .ToList();
-        }
-        catch (Exception)
-        {
-            _drops = new List<PriceDropRecord>();
-        }
+        var loaded = LocalJsonFile.Read(FilePath, AppJsonContext.Default.ListPriceDropRecord);
+        _drops = loaded is null
+            ? new List<PriceDropRecord>()
+            : loaded.OrderBy(item => item.Timestamp).TakeLast(MaxRecords).ToList();
     }
 
     private static void EnsureDemoLocked()
@@ -180,19 +174,6 @@ internal static class PriceDropStore
         SaveLocked();
     }
 
-    private static void SaveLocked()
-    {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            byte[] payload = JsonSerializer.SerializeToUtf8Bytes(_drops, AppJsonContext.Default.ListPriceDropRecord);
-            string temp = FilePath + ".tmp";
-            File.WriteAllBytes(temp, payload);
-            File.Move(temp, FilePath, overwrite: true);
-        }
-        catch (Exception)
-        {
-            // 保存失败不影响监控流程。
-        }
-    }
+    private static void SaveLocked() =>
+        LocalJsonFile.Write(FilePath, _drops, AppJsonContext.Default.ListPriceDropRecord);
 }

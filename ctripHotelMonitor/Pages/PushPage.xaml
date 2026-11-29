@@ -1,23 +1,23 @@
-<Page x:Class="ctripHotelMonitor.Pages.PushPage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:dev="using:DevWinUI">
+<Page x:Class="ctripHotelMonitor.Pages.PushPage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:controls="using:ctripHotelMonitor.Controls">
  <Grid Padding="36" RowSpacing="0">
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <TextBlock x:Name="PageTitle" x:Uid="PushTitle" Style="{StaticResource TitleTextBlockStyle}" />
-  <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-   <StackPanel Spacing="0">
+  <ScrollViewer Grid.Row="1" Margin="-12,-8,-36,-8" Padding="12,8,36,8" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <StackPanel x:Name="PushSettingsPanel" Spacing="0" Loaded="PushSettingsPanel_Loaded">
     <TextBlock x:Name="LocalNotificationHeading" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,0" />
-    <dev:SettingsCard x:Name="SystemNotificationCard" Margin="0,8,0,0"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xEA8F;" /></dev:SettingsCard.HeaderIcon><ToggleSwitch x:Name="UseNotification" Toggled="UseNotification_Toggled" /></dev:SettingsCard>
-    <dev:SettingsCard x:Name="SoundCard" Margin="0,2,0,0"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8D6;" /></dev:SettingsCard.HeaderIcon>
+    <controls:SettingsCard x:Name="SystemNotificationCard" Margin="0,8,0,2"><controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xEA8F;" /></controls:SettingsCard.HeaderIcon><ToggleSwitch x:Name="UseNotification" Toggled="UseNotification_Toggled" /></controls:SettingsCard>
+    <controls:SettingsCard x:Name="SoundCard" Margin="0,2,0,12"><controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8D6;" /></controls:SettingsCard.HeaderIcon>
      <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock x:Name="SoundFileName" MaxWidth="280" Margin="0,-2,0,0" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"/><Button x:Name="SelectFileButton" Click="SelectFileButton_Click" /><Button x:Name="ResetSoundButton" Click="ResetSoundButton_Click" /></StackPanel>
-    </dev:SettingsCard>
+    </controls:SettingsCard>
     <TextBlock x:Name="GotifyHeading" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,0" />
-                <dev:SettingsCard x:Name="GotifyNotifyCard" Margin="0,8,0,0">
-                    <dev:SettingsCard.HeaderIcon>
-                        <FontIcon Glyph="&#xEA56;" /></dev:SettingsCard.HeaderIcon><ToggleSwitch x:Name="UseGotifyPush" Toggled="UseGotifyPush_Toggled" /></dev:SettingsCard>
-    <dev:SettingsCard x:Name="ServerUrlCard" Margin="0,2,0,0"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE71B;" /></dev:SettingsCard.HeaderIcon><TextBox x:Name="GotifyURLBox" MinWidth="180" MaxWidth="320" TextChanged="GotifyURLBox_TextChanged" /></dev:SettingsCard>
-     <dev:SettingsCard x:Name="TokenCard" Margin="0,2,0,0"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8D7;" /></dev:SettingsCard.HeaderIcon><PasswordBox x:Name="GotifyTokenBox" MinWidth="180" MaxWidth="320" PasswordRevealMode="Peek" PasswordChanged="GotifyTokenBox_PasswordChanged" /></dev:SettingsCard>
-    <dev:SettingsCard x:Name="PriorityCard" Margin="0,2,0,12"><dev:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8D0;" /></dev:SettingsCard.HeaderIcon>
+                <controls:SettingsCard x:Name="GotifyNotifyCard" Margin="0,8,0,2">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xEA56;" /></controls:SettingsCard.HeaderIcon><ToggleSwitch x:Name="UseGotifyPush" Toggled="UseGotifyPush_Toggled" /></controls:SettingsCard>
+    <controls:SettingsCard x:Name="ServerUrlCard" Margin="0,2,0,2"><controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE71B;" /></controls:SettingsCard.HeaderIcon><TextBox x:Name="GotifyURLBox" MinWidth="180" MaxWidth="320" TextChanged="GotifyURLBox_TextChanged" /></controls:SettingsCard>
+     <controls:SettingsCard x:Name="TokenCard" Margin="0,2,0,2"><controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8D7;" /></controls:SettingsCard.HeaderIcon><PasswordBox x:Name="GotifyTokenBox" MinWidth="180" MaxWidth="320" PasswordRevealMode="Peek" PasswordChanged="GotifyTokenBox_PasswordChanged" /></controls:SettingsCard>
+    <controls:SettingsCard x:Name="PriorityCard" Margin="0,2,0,12"><controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8D0;" /></controls:SettingsCard.HeaderIcon>
       <ComboBox x:Name="PriorityCombo" SelectedIndex="5" SelectionChanged="PriorityCombo_SelectionChanged"><ComboBoxItem Content="0"/><ComboBoxItem Content="1"/><ComboBoxItem Content="2"/><ComboBoxItem Content="3"/><ComboBoxItem Content="4"/><ComboBoxItem Content="5"/><ComboBoxItem Content="6"/><ComboBoxItem Content="7"/><ComboBoxItem Content="8"/><ComboBoxItem Content="9"/><ComboBoxItem Content="10"/></ComboBox>
-    </dev:SettingsCard> 
+    </controls:SettingsCard> 
      <TextBlock x:Name="GotifyStatusText" Margin="4,0,4,0" Style="{StaticResource BodyTextBlockStyle}"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
    </StackPanel>

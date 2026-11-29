@@ -7,8 +7,6 @@ using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Threading.Tasks;
-using Windows.Media.Core;
-using Windows.Media.Playback;
 using Windows.Storage.Pickers;
 
 namespace ctripHotelMonitor.Pages;
@@ -22,7 +20,6 @@ public sealed partial class PushPage : Page, ILocalizedPage
     private bool _isLoading = true;
     private string? _statusKey;
     private string? _statusDetail;
-    private MediaPlayer? _mediaPlayer;
 
     public PushPage()
     {
@@ -39,7 +36,11 @@ public sealed partial class PushPage : Page, ILocalizedPage
         ShowSoundFileName(AppSettings.AlertSoundPath);
 
         _isLoading = false;
-        Unloaded += (_, _) => DisposeMediaPlayer();
+    }
+
+    private void PushSettingsPanel_Loaded(object sender, RoutedEventArgs e)
+    {
+        UiHelpers.PlayStaggeredVerticalEntrance(PushSettingsPanel);
     }
 
     /// <summary>托盘菜单切换了 Windows / Gotify 通知后，同步本页的开关状态。</summary>
@@ -129,7 +130,7 @@ public sealed partial class PushPage : Page, ILocalizedPage
     private void ResetSoundButton_Click(object sender, RoutedEventArgs e)
     {
         AppSettings.SaveAlertSoundPath("");
-        DisposeMediaPlayer();
+        PriceAlertService.DisposeSoundPlayer();
         ShowSoundFileName("");
     }
 
@@ -138,6 +139,9 @@ public sealed partial class PushPage : Page, ILocalizedPage
         TestLocalNotificationButton.IsEnabled = false;
         try
         {
+            if (!App.Notifications.IsAvailable)
+                App.Notifications.Init();
+
             if (!App.Notifications.IsAvailable)
             {
                 SetGotifyStatus("Push.WindowsUnavailable", App.Notifications.LastError);
@@ -148,7 +152,7 @@ public sealed partial class PushPage : Page, ILocalizedPage
                 AppLanguage.Get("Push.WindowsTestTitle"),
                 AppLanguage.Get("Push.WindowsTestMessage"));
 
-            PlayAlertSound();
+            PriceAlertService.PlayAlertSound();
             if (shown) SetGotifyStatus("Push.WindowsTestSuccess");
             else SetGotifyStatus("Push.WindowsTestFailedDetail", App.Notifications.LastError);
         }
@@ -156,29 +160,6 @@ public sealed partial class PushPage : Page, ILocalizedPage
         {
             TestLocalNotificationButton.IsEnabled = true;
         }
-    }
-
-    /// <summary>播放设置里选择的提示音（未选择或文件不存在时忽略）。</summary>
-    private void PlayAlertSound()
-    {
-        string path = AppSettings.AlertSoundPath;
-        if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
-
-        try
-        {
-            _mediaPlayer ??= new MediaPlayer();
-            _mediaPlayer.Source = MediaSource.CreateFromUri(new Uri(path));
-            _mediaPlayer.Play();
-        }
-        catch (Exception)
-        {
-        }
-    }
-
-    private void DisposeMediaPlayer()
-    {
-        try { _mediaPlayer?.Dispose(); } catch (Exception) { }
-        _mediaPlayer = null;
     }
 
     // ---- Gotify 推送（自动保存） ----
@@ -190,7 +171,21 @@ public sealed partial class PushPage : Page, ILocalizedPage
 
     private void UseGotifyPush_Toggled(object sender, RoutedEventArgs e)
     {
-        if (!_isLoading) AppSettings.SaveGotifyNotificationEnabled(UseGotifyPush.IsOn);
+        if (_isLoading) return;
+        AppSettings.SaveGotifyNotificationEnabled(UseGotifyPush.IsOn);
+
+        if (UseGotifyPush.IsOn &&
+            (!GotifyPushClient.TryCreateMessageUri(GotifyURLBox.Text.Trim(), out _) ||
+             GotifyTokenBox.Password.Trim().Length == 0))
+        {
+            if ((Application.Current as App)?.MainWindow is MainWindow mainWindow)
+            {
+                mainWindow.ShowGrowl(
+                    AppLanguage.Get("Push.GotifyNotConfiguredTitle"),
+                    AppLanguage.Get("Push.GotifyNotConfiguredMessage"),
+                    InfoBarSeverity.Warning);
+            }
+        }
     }
 
     private void GotifyTokenBox_PasswordChanged(object sender, RoutedEventArgs e)
