@@ -1,0 +1,195 @@
+name: Build and Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 11 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Resolve version
+        id: meta
+        shell: pwsh
+        run: |
+          [xml]$csproj = Get-Content ".\HotelPriceMonitor\HotelPriceMonitor.csproj" -Encoding UTF8
+          $csprojVersion = ($csproj.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ } | Select-Object -First 1).Trim()
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $tag = "${{ github.ref_name }}"
+            $ver = $tag.TrimStart('v')
+          } else {
+            $ver = $csprojVersion
+            $tag = "v$ver"
+          }
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          New-Item -ItemType Directory -Force -Path ".\artifacts" | Out-Null
+          Write-Host "Building version=$ver tag=$tag"
+
+      - name: Publish Native AOT (Self-Contained Windows App SDK)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet publish .\HotelPriceMonitor\HotelPriceMonitor.csproj -c Release -p:Platform=x64 -p:PublishProfile=ReleaseSelfContained -v minimal
+          $dir = ".\HotelPriceMonitor\bin\x64\Release\net11.0-windows10.0.19041.0\publish-selfcontained"
+          $files = Get-ChildItem -Path $dir -Recurse -File
+          if (-not (Test-Path "$dir\HotelPriceMonitor.exe")) { throw "Missing HotelPriceMonitor.exe" }
+          if (-not (Test-Path "$dir\Microsoft.UI.Xaml.dll")) { throw "Missing Microsoft.UI.Xaml.dll in self-contained output" }
+          if (Test-Path "$dir\coreclr.dll") { throw "Unexpected coreclr.dll in Native AOT output" }
+          $pdbs = $files | Where-Object { $_.Extension -eq '.pdb' }
+          if ($pdbs) { throw "Unexpected PDB files: $($pdbs.Name -join ', ')" }
+          $bloat = $files | Where-Object { $_.Name -match '^(onnxruntime|DirectML|NPUDetect|PerceptiveStreaming|Microsoft\.Asg\.SemanticIndex|Microsoft\.ML\.|Microsoft\.Windows\.AI|Microsoft\.Windows\.Internal\.AI|Microsoft\.Windows\.Search|Microsoft\.Windows\.SemanticSearch|Microsoft\.Windows\.Vision|Microsoft\.Windows\.Workloads|Microsoft\.Windows\.Private\.Workloads|workloads)' }
+          if ($bloat) { throw "Unexpected AI/ML/Search bloat: $($bloat.Name -join ', ')" }
+          $badMui = Get-ChildItem -Path $dir -Recurse -Filter "*.mui" | Where-Object {
+            $_.FullName -notmatch '\\(en-US|zh-CN)\\'
+          }
+          if ($badMui) { throw "Unexpected non en-US/zh-CN MUI files: $($badMui.Count)" }
+          $zip = ".\artifacts\HotelPriceMonitor-${{ steps.meta.outputs.version }}-win-x64-selfcontained.zip"
+          Compress-Archive -Path "$dir\*" -DestinationPath $zip -Force
+          Write-Host "SelfContained OK: files=$($files.Count) zipMB=$([Math]::Round((Get-Item $zip).Length / 1MB, 2))"
+
+      - name: Publish Native AOT (Framework-Dependent Windows App SDK)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet publish .\HotelPriceMonitor\HotelPriceMonitor.csproj -c Release -p:Platform=x64 -p:PublishProfile=ReleaseFrameworkDependent -v minimal
+          $dir = ".\HotelPriceMonitor\bin\x64\Release\net11.0-windows10.0.19041.0\publish-frameworkdependent"
+          $files = Get-ChildItem -Path $dir -Recurse -File
+          if (-not (Test-Path "$dir\HotelPriceMonitor.exe")) { throw "Missing HotelPriceMonitor.exe" }
+          if (Test-Path "$dir\coreclr.dll") { throw "Unexpected coreclr.dll in Native AOT output" }
+          if (Test-Path "$dir\Microsoft.UI.Xaml.dll") { throw "Unexpected Microsoft.UI.Xaml.dll in framework-dependent output" }
+          $pdbs = $files | Where-Object { $_.Extension -eq '.pdb' }
+          if ($pdbs) { throw "Unexpected PDB files: $($pdbs.Name -join ', ')" }
+          $bloat = $files | Where-Object { $_.Name -match '^(onnxruntime|DirectML|NPUDetect|PerceptiveStreaming|Microsoft\.Asg\.SemanticIndex|Microsoft\.ML\.|Microsoft\.Windows\.AI|Microsoft\.Windows\.Internal\.AI|Microsoft\.Windows\.Search|Microsoft\.Windows\.SemanticSearch|Microsoft\.Windows\.Vision|Microsoft\.Windows\.Workloads|Microsoft\.Windows\.Private\.Workloads|workloads)' }
+          if ($bloat) { throw "Unexpected AI/ML/Search bloat: $($bloat.Name -join ', ')" }
+          $zip = ".\artifacts\HotelPriceMonitor-${{ steps.meta.outputs.version }}-win-x64-frameworkdependent.zip"
+          Compress-Archive -Path "$dir\*" -DestinationPath $zip -Force
+          Write-Host "FrameworkDependent OK: files=$($files.Count) zipMB=$([Math]::Round((Get-Item $zip).Length / 1MB, 2))"
+
+      - name: Build Native AOT MSIX Sideload Package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $appPkgs = ".\HotelPriceMonitor\AppPackages"
+          if (Test-Path $appPkgs) { Remove-Item $appPkgs -Recurse -Force }
+          $cert = New-SelfSignedCertificate -Type Custom `
+            -Subject "CN=CE2F038F-105D-483E-9D2D-7073BAFF1B0C" `
+            -KeyUsage DigitalSignature `
+            -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3") `
+            -CertStoreLocation "Cert:\CurrentUser\My"
+          try {
+            msbuild .\HotelPriceMonitor\HotelPriceMonitor.csproj /t:Restore `
+              /p:Configuration=Release /p:Platform=x64 /p:RuntimeIdentifier=win-x64 `
+              /p:SelfContained=true /p:WindowsAppSDKSelfContained=true `
+              /p:PackageBuild=true /p:PublishAot=true `
+              /p:UapAppxPackageBuildMode=SideloadOnly /p:AppxPackageSigningEnabled=true `
+              /p:PackageCertificateThumbprint="$($cert.Thumbprint)" /v:minimal
+            if ($LASTEXITCODE -ne 0) { throw "MSBuild Restore failed ($LASTEXITCODE)" }
+
+            msbuild .\HotelPriceMonitor\HotelPriceMonitor.csproj /t:Build `
+              /p:Configuration=Release /p:Platform=x64 /p:RuntimeIdentifier=win-x64 `
+              /p:SelfContained=true /p:WindowsAppSDKSelfContained=true `
+              /p:PackageBuild=true /p:PublishAot=true `
+              /p:UapAppxPackageBuildMode=SideloadOnly /p:AppxPackageSigningEnabled=true `
+              /p:PackageCertificateThumbprint="$($cert.Thumbprint)" /v:minimal
+            if ($LASTEXITCODE -ne 0) { throw "MSBuild Build failed ($LASTEXITCODE)" }
+          }
+          finally {
+            Remove-Item $cert.PSPath -ErrorAction SilentlyContinue
+          }
+
+          $testDir = Get-ChildItem -Path $appPkgs -Directory -Filter "*_Test" | Select-Object -First 1
+          if (-not $testDir) { throw "Missing *_Test sideload output directory" }
+          $msix = Get-ChildItem -Path $testDir.FullName -Filter "*.msix" | Select-Object -First 1
+          if (-not $msix) { throw "Missing .msix in $($testDir.FullName)" }
+
+          $sig = Get-AuthenticodeSignature $msix.FullName
+          Write-Host "MSIX signature status=$($sig.Status)"
+
+          $z = [System.IO.Compression.ZipFile]::OpenRead($msix.FullName)
+          try {
+            $names = $z.Entries.FullName
+            if ($names -contains 'coreclr.dll') { throw "Unexpected coreclr.dll in MSIX" }
+            if (-not ($names -contains 'HotelPriceMonitor.exe')) { throw "Missing HotelPriceMonitor.exe in MSIX" }
+            if (-not ($names -contains 'Microsoft.UI.Xaml.dll')) { throw "Missing Microsoft.UI.Xaml.dll in MSIX" }
+            $bloat = $names | Where-Object { $_ -match '(onnxruntime|DirectML|NPUDetect|PerceptiveStreaming|SemanticIndex|Microsoft\.ML\.|Microsoft\.Windows\.AI|Microsoft\.Windows\.Search|Microsoft\.Windows\.Workloads|workloads)' }
+            if ($bloat) { throw "Unexpected AI/ML/Search bloat in MSIX: $($bloat -join ', ')" }
+            $pri = $z.GetEntry('resources.pri')
+            if (-not $pri) { throw "Missing resources.pri in MSIX" }
+            $tmpPri = Join-Path $env:RUNNER_TEMP "msix_resources.pri"
+            $tmpXml = Join-Path $env:RUNNER_TEMP "msix_pri.xml"
+            $fs = [System.IO.File]::Create($tmpPri); $ps = $pri.Open(); $ps.CopyTo($fs); $ps.Dispose(); $fs.Dispose()
+            $makepri = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter "makepri.exe" | Where-Object { $_.FullName -match '\\x64\\' } | Sort-Object FullName | Select-Object -Last 1
+            if ($makepri) {
+              & $makepri.FullName dump /if $tmpPri /of $tmpXml /o | Out-Null
+              if ((Select-String -Path $tmpXml -Pattern "Themes/themeresources\.xbf").Count -lt 1) {
+                throw "resources.pri missing Microsoft.UI.Xaml/Themes/themeresources.xbf"
+              }
+            }
+            Write-Host "MSIX verified: entries=$($z.Entries.Count) priKB=$([Math]::Round($pri.Length / 1KB, 1))"
+          }
+          finally {
+            $z.Dispose()
+          }
+
+          $zip = ".\artifacts\HotelPriceMonitor-${{ steps.meta.outputs.version }}-win-x64-msix-sideload.zip"
+          Compress-Archive -Path "$($testDir.FullName)\*" -DestinationPath $zip -Force
+          Write-Host "MSIX Sideload ZIP OK: zipMB=$([Math]::Round((Get-Item $zip).Length / 1MB, 2))"
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: HotelPriceMonitor-${{ steps.meta.outputs.version }}-win-x64
+          path: artifacts/*.zip
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $ver = "${{ steps.meta.outputs.version }}"
+          $notes = @(
+            "## HotelPriceMonitor $tag (win-x64, Native AOT)",
+            "",
+            "所有产物均启用 Native AOT 与体积裁剪，并已剔除未使用的 AI/ML/Search 冗余组件：",
+            "",
+            "- **``HotelPriceMonitor-$ver-win-x64-selfcontained.zip``**：自包含 Windows App SDK 的便携文件夹版，解压后直接运行 ``HotelPriceMonitor.exe``。",
+            "- **``HotelPriceMonitor-$ver-win-x64-frameworkdependent.zip``**：精简非自包含 Windows App SDK 文件夹版，体积更小（需本机已安装 Windows App Runtime 2.x）。",
+            "- **``HotelPriceMonitor-$ver-win-x64-msix-sideload.zip``**：自包含 Windows App SDK 的 MSIX 侧载包（内含签名 ``.msix``、自签名 ``.cer`` 证书与 ``Install.ps1`` 安装脚本）。"
+          ) -join "`n"
+          $notesFile = Join-Path $env:RUNNER_TEMP "release-notes.md"
+          [System.IO.File]::WriteAllText($notesFile, $notes, [System.Text.UTF8Encoding]::new($false))
+
+          $ErrorActionPreference = 'Continue'
+          gh release view $tag *> $null
+          $exists = ($LASTEXITCODE -eq 0)
+          $ErrorActionPreference = 'Stop'
+
+          if ($exists) {
+            gh release upload $tag artifacts/*.zip --clobber
+            if ($LASTEXITCODE -ne 0) { throw "gh release upload failed" }
+            gh release edit $tag --title "HotelPriceMonitor $tag" --notes-file $notesFile
+            if ($LASTEXITCODE -ne 0) { throw "gh release edit failed" }
+          } else {
+            gh release create $tag artifacts/*.zip --title "HotelPriceMonitor $tag" --notes-file $notesFile
+            if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }
+          }
