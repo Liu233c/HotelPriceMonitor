@@ -209,12 +209,36 @@ internal static class UiHelpers
         catch (Exception) { return true; }
     }
 
+    /// <summary>解析元素的实际有效主题，若仍为 Default 则回退到主窗口或应用全局主题。</summary>
+    public static ElementTheme ResolveEffectiveTheme(FrameworkElement element)
+    {
+        ElementTheme theme = element.ActualTheme;
+        if (theme == ElementTheme.Default && Application.Current is App app && app.MainWindow?.Content is FrameworkElement root)
+            theme = root.ActualTheme;
+        if (theme == ElementTheme.Default && Application.Current is not null)
+            theme = Application.Current.RequestedTheme == ApplicationTheme.Light ? ElementTheme.Light : ElementTheme.Dark;
+        return theme;
+    }
+
+    /// <summary>获取与“账号管理-当前使用”一致的成功态胶囊背景与前景文字画刷。</summary>
+    public static (Brush Background, Brush Foreground) GetSuccessBadgeBrushes(FrameworkElement element)
+    {
+        bool isLight = ResolveEffectiveTheme(element) == ElementTheme.Light;
+        return (
+            new SolidColorBrush(isLight
+                ? Windows.UI.Color.FromArgb(0xFF, 0xDF, 0xF6, 0xDD)
+                : Windows.UI.Color.FromArgb(0xFF, 0x39, 0x3D, 0x1B)),
+            new SolidColorBrush(isLight
+                ? Windows.UI.Color.FromArgb(0xFF, 0x0F, 0x7B, 0x0F)
+                : Windows.UI.Color.FromArgb(0xFF, 0x6C, 0xCB, 0x5F)));
+    }
+
     /// <summary>
     /// 按元素实际主题（Light/Dark）递归检索应用资源及 MergedDictionaries 中的主题画刷，
     /// 避免系统主题与页面 RequestedTheme 不一致时直接读 Application.Current.Resources 拿到反色画刷。
     /// </summary>
-    public static Microsoft.UI.Xaml.Media.Brush? GetThemeBrush(FrameworkElement element, string key) =>
-        TryFindThemeResource(element.ActualTheme, key, out object? value) && value is Microsoft.UI.Xaml.Media.Brush brush
+    public static Brush? GetThemeBrush(FrameworkElement element, string key) =>
+        TryFindThemeResource(ResolveEffectiveTheme(element), key, out object? value) && value is Brush brush
             ? brush
             : null;
 

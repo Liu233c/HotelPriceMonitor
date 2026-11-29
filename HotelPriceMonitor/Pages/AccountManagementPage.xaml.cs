@@ -156,9 +156,7 @@ public sealed partial class AccountManagementPage : Page, ILocalizedPage
 
     private void RebuildAccountsList()
     {
-        ElementTheme effectiveTheme = ActualTheme;
-        if (effectiveTheme == ElementTheme.Default && Application.Current is App app && app.MainWindow?.Content is FrameworkElement rootElement)
-            effectiveTheme = rootElement.ActualTheme;
+        ElementTheme effectiveTheme = UiHelpers.ResolveEffectiveTheme(this);
         _builtAccountsTheme = effectiveTheme;
 
         IReadOnlyList<SavedAccountInfo> accounts = CtripSession.GetSavedAccounts();
@@ -213,14 +211,8 @@ public sealed partial class AccountManagementPage : Page, ILocalizedPage
             ?? UiHelpers.GetThemeBrush(this, "SubtleFillColorTransparentBrush");
         Brush? cardBorder = UiHelpers.GetThemeBrush(this, "CardStrokeColorDefaultBrush");
         Brush? secondaryText = UiHelpers.GetThemeBrush(this, "TextFillColorSecondaryBrush");
-        // 按当前页面实际主题明确指定“当前使用”成功徽章配色，避免离线重建或缓存页面误读反色画刷。
-        bool isLight = effectiveTheme == ElementTheme.Light;
-        Brush successBg = new SolidColorBrush(isLight
-            ? Windows.UI.Color.FromArgb(0xFF, 0xDF, 0xF6, 0xDD)
-            : Windows.UI.Color.FromArgb(0xFF, 0x39, 0x3D, 0x1B));
-        Brush successFg = new SolidColorBrush(isLight
-            ? Windows.UI.Color.FromArgb(0xFF, 0x0F, 0x7B, 0x0F)
-            : Windows.UI.Color.FromArgb(0xFF, 0x6C, 0xCB, 0x5F));
+        // 与监控/图表页共用成功态胶囊配色，避免离线重建或缓存页面误读反色画刷。
+        (Brush successBg, Brush successFg) = UiHelpers.GetSuccessBadgeBrushes(this);
 
         string activeBadgeLabel = AppLanguage.Get("Account.ActiveBadge");
         string switchLabel = AppLanguage.Get("Account.Switch");

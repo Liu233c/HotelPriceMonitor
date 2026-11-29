@@ -45,6 +45,7 @@ public partial class SettingsCard : ButtonBase
     internal const string HeaderPresenter = "PART_HeaderPresenter";
     internal const string DescriptionPresenter = "PART_DescriptionPresenter";
     internal const string HeaderIconPresenterHolder = "PART_HeaderIconPresenterHolder";
+    internal const string RootGridName = "PART_RootGrid";
 
     public SettingsCard()
     {
@@ -61,6 +62,7 @@ public partial class SettingsCard : ButtonBase
         OnHeaderIconChanged();
         OnDescriptionChanged();
         OnIsClickEnabledChanged();
+        OnIsShadowEnabledChanged();
         CheckInitialVisualState();
         SetAccessibleContentName();
         RegisterPropertyChangedCallback(ContentProperty, OnContentChanged);
@@ -187,6 +189,12 @@ public partial class SettingsCard : ButtonBase
 
     private void OnIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
         => VisualStateManager.GoToState(this, IsEnabled ? NormalState : DisabledState, true);
+
+    private void OnIsShadowEnabledChanged()
+    {
+        if (GetTemplateChild(RootGridName) is FrameworkElement rootGrid)
+            CardShadow.SetIsEnabled(rootGrid, IsShadowEnabled);
+    }
 
     private void OnActionIconChanged()
     {

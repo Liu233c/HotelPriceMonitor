@@ -30,6 +30,10 @@ public partial class SettingsCard : ButtonBase
         nameof(IsActionIconVisible), typeof(bool), typeof(SettingsCard),
         new PropertyMetadata(true, (d, _) => ((SettingsCard)d).OnActionIconChanged()));
 
+    public static readonly DependencyProperty IsShadowEnabledProperty = DependencyProperty.Register(
+        nameof(IsShadowEnabled), typeof(bool), typeof(SettingsCard),
+        new PropertyMetadata(true, (d, _) => ((SettingsCard)d).OnIsShadowEnabledChanged()));
+
     public object? Header
     {
         get => GetValue(HeaderProperty);
@@ -66,5 +70,11 @@ public partial class SettingsCard : ButtonBase
     {
         get => (bool)GetValue(IsActionIconVisibleProperty);
         set => SetValue(IsActionIconVisibleProperty, value);
+    }
+
+    public bool IsShadowEnabled
+    {
+        get => (bool)GetValue(IsShadowEnabledProperty);
+        set => SetValue(IsShadowEnabledProperty, value);
     }
 }

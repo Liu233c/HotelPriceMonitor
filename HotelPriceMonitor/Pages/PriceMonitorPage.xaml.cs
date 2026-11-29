@@ -2384,7 +2384,7 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
             WatchedRoomsList.SelectedIndex = 0;
 
         if (WatchedRoomsList.SelectedItem is ListViewItem { Tag: WatchedRoomRecord record })
-            RoomPriceChart.SetData(WatchedRoomStore.GetSamplesSnapshot(record), record.ExpectedPrice);
+            RoomPriceChart.SetData(WatchedRoomStore.GetSamplesSnapshot(record), record.ExpectedPrice, record.Key);
     }
 
     /// <summary>未登录或“已添加的房型”为空时禁用监控开关；条件不再满足时自动关闭并移除角标。</summary>
@@ -3053,10 +3053,19 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
             visual.BadgeText.Text = reached
                 ? AppLanguage.Get("Price.BadgeReached")
                 : AppLanguage.Format("Price.BadgeTarget", record.ExpectedPrice.ToString("0.##", CultureInfo.InvariantCulture));
-            visual.Badge.Background = GetThemeBrush(reached ? "SystemFillColorSuccessBackgroundBrush" : "ControlFillColorDefaultBrush")
-                ?? new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-            visual.BadgeText.Foreground = GetThemeBrush(reached ? "SystemFillColorSuccessBrush" : "TextFillColorSecondaryBrush")
-                ?? new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            if (reached)
+            {
+                (Brush badgeBg, Brush badgeFg) = UiHelpers.GetSuccessBadgeBrushes(this);
+                visual.Badge.Background = badgeBg;
+                visual.BadgeText.Foreground = badgeFg;
+            }
+            else
+            {
+                visual.Badge.Background = GetThemeBrush("ControlFillColorDefaultBrush")
+                    ?? new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+                visual.BadgeText.Foreground = GetThemeBrush("TextFillColorSecondaryBrush")
+                    ?? new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            }
             visual.Badge.Visibility = Visibility.Visible;
         }
         else
@@ -3150,7 +3159,7 @@ public sealed partial class PriceMonitorPage : Page, ILocalizedPage
 
         if (WatchedRoomsList.SelectedItem is ListViewItem { Tag: WatchedRoomRecord record })
         {
-            RoomPriceChart.SetData(WatchedRoomStore.GetSamplesSnapshot(record), record.ExpectedPrice);
+            RoomPriceChart.SetData(WatchedRoomStore.GetSamplesSnapshot(record), record.ExpectedPrice, record.Key);
             RoomPriceChart.Visibility = Visibility.Visible;
             MonitorEmptyState.Visibility = Visibility.Collapsed;
         }

@@ -15,39 +15,66 @@
 
         <!-- 顶部轻量价格汇总条（无数据时自动隐藏） -->
         <Border x:Name="SummaryBar"
-                Padding="16,10"
+                Padding="14,10"
                 BorderThickness="0,0,0,1"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 Visibility="Collapsed">
-            <Grid ColumnSpacing="12">
+            <Grid ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
-                    <TextBlock x:Name="CurrentPriceText"
-                               Style="{StaticResource BodyStrongTextBlockStyle}"
-                               Typography.NumeralAlignment="Tabular" />
-                    <TextBlock x:Name="MinPriceText"
-                               Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               VerticalAlignment="Center"
-                               Typography.NumeralAlignment="Tabular" />
-                    <TextBlock x:Name="MaxPriceText"
-                               Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               VerticalAlignment="Center"
-                               Typography.NumeralAlignment="Tabular" />
-                </StackPanel>
+                <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                            <TextBlock x:Name="CurrentLabelText"
+                                       Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock x:Name="CurrentValueText"
+                                       Style="{StaticResource BodyStrongTextBlockStyle}"
+                                       Typography.NumeralAlignment="Tabular" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                            <TextBlock x:Name="MinLabelText"
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       VerticalAlignment="Center" />
+                            <TextBlock x:Name="MinValueText"
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       VerticalAlignment="Center"
+                                       Typography.NumeralAlignment="Tabular" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                            <TextBlock x:Name="MaxLabelText"
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       VerticalAlignment="Center" />
+                            <TextBlock x:Name="MaxValueText"
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       VerticalAlignment="Center"
+                                       Typography.NumeralAlignment="Tabular" />
+                        </StackPanel>
+                    </StackPanel>
+                </Viewbox>
                 <Border x:Name="TargetStatusBadge" Grid.Column="1"
                         CornerRadius="10" Padding="10,3"
                         VerticalAlignment="Center" Visibility="Collapsed">
                     <Border.BackgroundTransition>
                         <BrushTransition Duration="0:0:0.25" />
                     </Border.BackgroundTransition>
-                    <TextBlock x:Name="TargetStatusText"
-                               Style="{StaticResource CaptionTextBlockStyle}"
-                               Typography.NumeralAlignment="Tabular" />
+                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                        <TextBlock x:Name="TargetStatusPrefixText"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   Visibility="Collapsed" />
+                        <TextBlock x:Name="TargetStatusValueText"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   Typography.NumeralAlignment="Tabular"
+                                   Visibility="Collapsed" />
+                        <TextBlock x:Name="TargetStatusSuffixText"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   Visibility="Collapsed" />
+                    </StackPanel>
                 </Border>
             </Grid>
         </Border>
