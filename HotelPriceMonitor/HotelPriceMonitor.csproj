@@ -7,7 +7,7 @@
     <AssemblyName>HotelPriceMonitor</AssemblyName>
     <AppxPackageName>HotelPriceMonitor</AppxPackageName>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
-    <Version>1.2.8</Version>
+    <Version>1.3.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
     <Platforms>x86;x64;ARM64</Platforms>

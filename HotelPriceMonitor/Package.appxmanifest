@@ -17,7 +17,7 @@
   <Identity
     Name="Liu233.HotelPriceMonitor"
     Publisher="CN=CE2F038F-105D-483E-9D2D-7073BAFF1B0C"
-    Version="1.2.8.0" />
+    Version="1.3.0.0" />
 
   <Properties>
     <DisplayName>ms-resource:AppDisplayName</DisplayName>
