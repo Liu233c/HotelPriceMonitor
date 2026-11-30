@@ -336,10 +336,10 @@
     <value>Cancel</value>
   </data>
   <data name="Price.FindRooms" xml:space="preserve">
-    <value>Find room types</value>
+    <value>Search</value>
   </data>
   <data name="Price.Monitoring" xml:space="preserve">
-    <value>Price monitoring</value>
+    <value>Monitor</value>
   </data>
   <data name="Price.WatchedRooms" xml:space="preserve">
     <value>Monitored room types</value>
@@ -1156,5 +1156,101 @@ Price: {4} (expected {5})</value>
   </data>
   <data name="Price.RemoveRecentSearch" xml:space="preserve">
     <value>Remove from recent searches</value>
+  </data>
+  <data name="Price.SoldOutTag" xml:space="preserve">
+    <value>Sold out</value>
+  </data>
+  <data name="Price.AvailabilityAlertButton" xml:space="preserve">
+    <value>Notify when available</value>
+  </data>
+  <data name="Price.AvailabilityAlertAdded" xml:space="preserve">
+    <value>Alert added</value>
+  </data>
+  <data name="Price.AvailabilityAlertBadge" xml:space="preserve">
+    <value>Restock alert</value>
+  </data>
+  <data name="Price.AvailabilityAlertAvailableSimple" xml:space="preserve">
+    <value>Available</value>
+  </data>
+  <data name="Price.AvailabilityStatusSoldOut" xml:space="preserve">
+    <value>Sold out</value>
+  </data>
+  <data name="Price.AvailabilityAlertTitle" xml:space="preserve">
+    <value>Room available</value>
+  </data>
+  <data name="Price.AvailabilityAlertMessage" xml:space="preserve">
+    <value>"{0}" {1} ({2} to {3}) is now available at {4}.</value>
+  </data>
+  <data name="Price.AvailabilityAddedMessage" xml:space="preserve">
+    <value>Added restock alert for "{0}".</value>
+  </data>
+  <data name="Price.ChartAvailabilityStatus" xml:space="preserve">
+    <value>Status</value>
+  </data>
+  <data name="Price.ChartAvailabilityChecks" xml:space="preserve">
+    <value>Checks</value>
+  </data>
+  <data name="Price.ChartAvailabilityHits" xml:space="preserve">
+    <value>Available</value>
+  </data>
+  <data name="Price.ChartAvailabilityChecksUnit" xml:space="preserve">
+    <value>{0}</value>
+  </data>
+  <data name="Price.ChartAvailabilityWaiting" xml:space="preserve">
+    <value>Waiting for restock</value>
+  </data>
+  <data name="Price.ChartAvailabilityReady" xml:space="preserve">
+    <value>Back in stock</value>
+  </data>
+  <data name="Price.ChartAvailabilityAxisSoldOut" xml:space="preserve">
+    <value>Sold out</value>
+  </data>
+  <data name="Price.ChartAvailabilityAxisAvailable" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="Price.ChartAvailabilityEmpty" xml:space="preserve">
+    <value>No checks yet. Start monitoring or refresh now to view the availability timeline.</value>
+  </data>
+  <data name="Price.ConvertToPriceTitle" xml:space="preserve">
+    <value>Room available — move to price monitor?</value>
+  </data>
+  <data name="Price.ConvertToPriceMessage" xml:space="preserve">
+    <value>"{0}" {1} ({2}) is now bookable from {3}. Move it to price monitoring or remove it?</value>
+  </data>
+  <data name="Price.ConvertToPriceOfferLabel" xml:space="preserve">
+    <value>Matched offer: {0}</value>
+  </data>
+  <data name="Price.ConvertToPricePrimary" xml:space="preserve">
+    <value>Move to price monitor</value>
+  </data>
+  <data name="Price.ConvertToAvailabilityTitle" xml:space="preserve">
+    <value>Room sold out — add to availability alert?</value>
+  </data>
+  <data name="Price.ConvertToAvailabilityMessage" xml:space="preserve">
+    <value>"{0}" {1} ({2}) is currently sold out. Switch it to availability alerts to be notified when it reopens, or remove it?</value>
+  </data>
+  <data name="Price.ConvertToAvailabilityPrimary" xml:space="preserve">
+    <value>Add availability alert</value>
+  </data>
+  <data name="Price.ConvertDialogRemove" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="Price.ConvertDialogKeep" xml:space="preserve">
+    <value>Keep</value>
+  </data>
+  <data name="Price.ConvertedToPriceTitle" xml:space="preserve">
+    <value>Moved to price monitor</value>
+  </data>
+  <data name="Price.ConvertedToPriceMessage" xml:space="preserve">
+    <value>Moved "{0}" to price monitoring.</value>
+  </data>
+  <data name="Price.ConvertedToAvailabilityTitle" xml:space="preserve">
+    <value>Switched to availability alert</value>
+  </data>
+  <data name="Price.ConvertedToAvailabilityMessage" xml:space="preserve">
+    <value>Switched "{0}" to availability alerts.</value>
+  </data>
+  <data name="Price.FromSuffix" xml:space="preserve">
+    <value>from</value>
   </data>
 </root>

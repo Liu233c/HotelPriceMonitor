@@ -53,6 +53,9 @@ public sealed partial class PriceHistoryChart : UserControl
         public double Price { get; init; }
         public double TimestampTicks { get; init; }
         public double Opacity { get; init; }
+        public Color DotColor { get; init; }
+        public Color LabelColor { get; init; }
+        public string Label { get; init; }
     }
 
     private readonly struct MorphPointSlot
@@ -67,6 +70,12 @@ public sealed partial class PriceHistoryChart : UserControl
         public double ToTimestampTicks { get; init; }
         public double FromOpacity { get; init; }
         public double ToOpacity { get; init; }
+        public Color FromDotColor { get; init; }
+        public Color ToDotColor { get; init; }
+        public Color FromLabelColor { get; init; }
+        public Color ToLabelColor { get; init; }
+        public string FromLabel { get; init; }
+        public string ToLabel { get; init; }
     }
 
     private readonly struct VisualYTickSnapshot
@@ -74,6 +83,8 @@ public sealed partial class PriceHistoryChart : UserControl
         public double V { get; init; }
         public double Value { get; init; }
         public double Opacity { get; init; }
+        public string Label { get; init; }
+        public Color LabelColor { get; init; }
     }
 
     private readonly struct MorphYTickSlot
@@ -84,6 +95,10 @@ public sealed partial class PriceHistoryChart : UserControl
         public double ToValue { get; init; }
         public double FromOpacity { get; init; }
         public double ToOpacity { get; init; }
+        public string FromLabel { get; init; }
+        public string ToLabel { get; init; }
+        public Color FromLabelColor { get; init; }
+        public Color ToLabelColor { get; init; }
     }
 
     private sealed class VisualChartSnapshot
@@ -96,6 +111,8 @@ public sealed partial class PriceHistoryChart : UserControl
         public double TargetV { get; init; }
         public double TargetPrice { get; init; }
         public double TargetOpacity { get; init; }
+        public bool IsAvailabilityMode { get; init; }
+        public Color LineStrokeColor { get; init; }
     }
 
     private enum TargetStatusKind
@@ -110,6 +127,7 @@ public sealed partial class PriceHistoryChart : UserControl
     private List<PriceSample> _points = new();
     private double _targetPrice;
     private string? _seriesKey;
+    private bool _isAvailabilityMode;
 
     /// <summary>当前视野左端在窗口数据中的索引。</summary>
     private int _windowStart;
@@ -147,7 +165,10 @@ public sealed partial class PriceHistoryChart : UserControl
     private double _morphFromTargetV, _morphToTargetV;
     private double _morphFromTargetPrice, _morphToTargetPrice;
     private double _morphFromTargetOpacity, _morphToTargetOpacity;
+    private bool _morphFromAvailability, _morphToAvailability;
+    private Color _morphFromLineColor, _morphToLineColor;
     private bool _morphUseIntegerPrices;
+    private readonly SolidColorBrush _morphLineBrush = new();
 
     // 顶部汇总条纯数值滚动状态（静态标签文字不刷新）
     private bool _summaryInitialized;
@@ -158,6 +179,12 @@ public sealed partial class PriceHistoryChart : UserControl
     private double _curSummaryMax, _fromSummaryMax, _toSummaryMax;
     private TargetStatusKind _targetStatusKind = TargetStatusKind.None;
     private bool _targetStatusReached;
+    private bool _availabilityReady;
+    private bool _summaryIsAvailabilityMode;
+    private ScalarTransition? _priceOpacityTransition;
+    private Vector3Transition? _priceTranslationTransition;
+    private ScalarTransition? _availOpacityTransition;
+    private Vector3Transition? _availTranslationTransition;
     private double _curSummaryTargetDiff, _fromSummaryTargetDiff, _toSummaryTargetDiff;
 
     private float _revealProgress = 1f;
@@ -191,6 +218,9 @@ public sealed partial class PriceHistoryChart : UserControl
     private SolidColorBrush _gridBrush = new(Color.FromArgb(30, 0, 0, 0));
     private SolidColorBrush _targetBrush = new(Color.FromArgb(204, 0, 95, 184));
     private SolidColorBrush _guideBrush = new(Color.FromArgb(70, 0, 0, 0));
+    private SolidColorBrush _availableBrush = new(Color.FromArgb(255, 15, 123, 15));
+    private SolidColorBrush _soldOutBrush = new(Color.FromArgb(255, 138, 138, 138));
+    private SolidColorBrush _stepLineBrush = new(Color.FromArgb(140, 120, 120, 120));
 
     // 轻量级元素池，动画与拖动期间零额外分配
     private readonly List<Line> _yGridPool = new();
@@ -203,6 +233,11 @@ public sealed partial class PriceHistoryChart : UserControl
     public PriceHistoryChart()
     {
         InitializeComponent();
+
+        _priceOpacityTransition = PriceSummaryLayer.OpacityTransition;
+        _priceTranslationTransition = PriceSummaryLayer.TranslationTransition;
+        _availOpacityTransition = AvailabilitySummaryLayer.OpacityTransition;
+        _availTranslationTransition = AvailabilitySummaryLayer.TranslationTransition;
 
         ApplySummaryStaticLabels();
         ApplyThemeColors();
@@ -227,21 +262,24 @@ public sealed partial class PriceHistoryChart : UserControl
         Unloaded += (_, _) => StopRenderLoop();
     }
 
-    /// <summary>输入数据（按时间升序）及预期目标价，刷新后自动跟随最新 8 个点。</summary>
-    public void SetData(IReadOnlyList<PriceSample>? samples, double targetPrice = 0, string? seriesKey = null)
+    /// <summary>输入数据（按时间升序）及预期目标价，刷新后自动跟随最新 8 个点；支持价格与有房时间线模式间连贯形变。</summary>
+    public void SetData(IReadOnlyList<PriceSample>? samples, double targetPrice = 0, string? seriesKey = null, bool isAvailabilityMode = false)
     {
+        bool modeChanged = _isAvailabilityMode != isAvailabilityMode;
         string? previousSeriesKey = _seriesKey;
         _seriesKey = seriesKey;
+        _isAvailabilityMode = isAvailabilityMode;
         _samples = samples ?? Array.Empty<PriceSample>();
-        _targetPrice = targetPrice > 0 ? targetPrice : 0;
+        _targetPrice = isAvailabilityMode ? 0 : (targetPrice > 0 ? targetPrice : 0);
 
         // 新数据到来：视野回到最新 8 个点。
         _visibleCount = DefaultVisible;
         _windowStart = int.MaxValue;
 
-        bool seriesKeyChanged = previousSeriesKey is not null &&
-                                seriesKey is not null &&
-                                !string.Equals(previousSeriesKey, seriesKey, StringComparison.Ordinal);
+        bool seriesKeyChanged = modeChanged ||
+                                (previousSeriesKey is not null &&
+                                 seriesKey is not null &&
+                                 !string.Equals(previousSeriesKey, seriesKey, StringComparison.Ordinal));
 
         Redraw(animateReveal: IsLoaded, forceSeriesSwitch: seriesKeyChanged);
     }
@@ -266,7 +304,7 @@ public sealed partial class PriceHistoryChart : UserControl
     public void ApplyLanguage()
     {
         if (EmptyText.Visibility == Visibility.Visible)
-            EmptyText.Text = AppLanguage.Get("Price.ChartEmpty");
+            EmptyText.Text = AppLanguage.Get(_isAvailabilityMode ? "Price.ChartAvailabilityEmpty" : "Price.ChartEmpty");
 
         ApplySummaryStaticLabels();
         UpdateSummaryBar(animate: false, forceRefreshLabels: true);
@@ -330,6 +368,9 @@ public sealed partial class PriceHistoryChart : UserControl
             "AccentFillColorTertiaryBrush",
             "AccentFillColorSecondaryBrush",
             light ? Color.FromArgb(204, 0, 95, 184) : Color.FromArgb(204, 96, 205, 255));
+        Color availableColor = light ? Color.FromArgb(255, 15, 123, 15) : Color.FromArgb(255, 108, 203, 95);
+        Color soldOutColor = light ? Color.FromArgb(255, 138, 138, 138) : Color.FromArgb(255, 158, 158, 158);
+        Color stepLineColor = light ? Color.FromArgb(140, 120, 120, 120) : Color.FromArgb(160, 160, 160, 160);
 
         _curveBrush = new SolidColorBrush(curveColor);
         _labelBrush = new SolidColorBrush(labelColor);
@@ -337,8 +378,11 @@ public sealed partial class PriceHistoryChart : UserControl
         _gridBrush = new SolidColorBrush(gridColor);
         _targetBrush = new SolidColorBrush(targetColor);
         _guideBrush = new SolidColorBrush(guideColor);
+        _availableBrush = new SolidColorBrush(availableColor);
+        _soldOutBrush = new SolidColorBrush(soldOutColor);
+        _stepLineBrush = new SolidColorBrush(stepLineColor);
 
-        PricePolyline.Stroke = _curveBrush;
+        PricePolyline.Stroke = _isAvailabilityMode ? _stepLineBrush : _curveBrush;
         TargetLine.Stroke = _targetBrush;
         TargetLabel.Foreground = _targetBrush;
         TooltipColorDot.Fill = _curveBrush;
@@ -348,8 +392,11 @@ public sealed partial class PriceHistoryChart : UserControl
         foreach (Line line in _xGridPool) line.Stroke = _gridBrush;
         foreach (TextBlock tb in _yLabelPool) tb.Foreground = _axisBrush;
         foreach (TextBlock tb in _xLabelPool) tb.Foreground = _axisBrush;
-        foreach (Ellipse dot in _dotPool) dot.Fill = _curveBrush;
-        foreach (TextBlock tb in _priceLabelPool) tb.Foreground = _labelBrush;
+        if (!_isAvailabilityMode)
+        {
+            foreach (Ellipse dot in _dotPool) dot.Fill = _curveBrush;
+            foreach (TextBlock tb in _priceLabelPool) tb.Foreground = _labelBrush;
+        }
 
         ApplySummaryThemeBrushes();
 
@@ -371,8 +418,10 @@ public sealed partial class PriceHistoryChart : UserControl
 
     private List<PriceSample> BuildPoints()
     {
-        List<PriceSample> valid = _samples
-            .Where(sample => sample.Price > 0)
+        IEnumerable<PriceSample> source = _isAvailabilityMode
+            ? _samples
+            : _samples.Where(sample => sample.Price > 0);
+        List<PriceSample> valid = source
             .OrderBy(sample => sample.Timestamp)
             .ToList();
 
@@ -422,7 +471,7 @@ public sealed partial class PriceHistoryChart : UserControl
             SummaryBar.Visibility = Visibility.Collapsed;
             ChartHost.Visibility = Visibility.Collapsed;
             EmptyText.Visibility = Visibility.Visible;
-            EmptyText.Text = AppLanguage.Get("Price.ChartEmpty");
+            EmptyText.Text = AppLanguage.Get(_isAvailabilityMode ? "Price.ChartAvailabilityEmpty" : "Price.ChartEmpty");
             _labelFadeStartTicks.Clear();
             if (animateReveal)
                 UiHelpers.PlaySubtleFadeUp(EmptyText, 6f, 200);
@@ -586,6 +635,14 @@ public sealed partial class PriceHistoryChart : UserControl
     private void UpdateYRangeTarget(bool animate)
     {
         if (_points.Count == 0) return;
+
+        if (_isAvailabilityMode)
+        {
+            _yAnimActive = false;
+            _curMinY = _fromMinY = _toMinY = 0;
+            _curMaxY = _fromMaxY = _toMaxY = 1;
+            return;
+        }
 
         double minPrice = _points.Min(p => p.Price);
         double maxPrice = _points.Max(p => p.Price);
@@ -757,20 +814,31 @@ public sealed partial class PriceHistoryChart : UserControl
 
     private static double Lerp(double from, double to, double t) => from + (to - from) * t;
 
+    private static Color LerpColor(Color from, Color to, float t) => Color.FromArgb(
+        (byte)Math.Clamp(Math.Round(from.A + (to.A - from.A) * t), 0, 255),
+        (byte)Math.Clamp(Math.Round(from.R + (to.R - from.R) * t), 0, 255),
+        (byte)Math.Clamp(Math.Round(from.G + (to.G - from.G) * t), 0, 255),
+        (byte)Math.Clamp(Math.Round(from.B + (to.B - from.B) * t), 0, 255));
+
     private static VisualPointSnapshot LerpPoint(VisualPointSnapshot a, VisualPointSnapshot b, double t) => new()
     {
         U = Lerp(a.U, b.U, t),
         V = Lerp(a.V, b.V, t),
         Price = Lerp(a.Price, b.Price, t),
         TimestampTicks = Lerp(a.TimestampTicks, b.TimestampTicks, t),
-        Opacity = Lerp(a.Opacity, b.Opacity, t)
+        Opacity = Lerp(a.Opacity, b.Opacity, t),
+        DotColor = LerpColor(a.DotColor, b.DotColor, (float)t),
+        LabelColor = LerpColor(a.LabelColor, b.LabelColor, (float)t),
+        Label = t < 0.5 ? a.Label : b.Label
     };
 
     private static VisualYTickSnapshot LerpYTick(VisualYTickSnapshot a, VisualYTickSnapshot b, double t) => new()
     {
         V = Lerp(a.V, b.V, t),
         Value = Lerp(a.Value, b.Value, t),
-        Opacity = Lerp(a.Opacity, b.Opacity, t)
+        Opacity = Lerp(a.Opacity, b.Opacity, t),
+        Label = t < 0.5 ? a.Label : b.Label,
+        LabelColor = LerpColor(a.LabelColor, b.LabelColor, (float)t)
     };
 
     private (double LeftMargin, double BottomMargin) MeasureAxisMargins(IReadOnlyList<double> yTicks, bool sameDay)
@@ -806,7 +874,14 @@ public sealed partial class PriceHistoryChart : UserControl
                     V = Lerp(slot.FromV, slot.ToV, eased),
                     Price = Lerp(slot.FromPrice, slot.ToPrice, eased),
                     TimestampTicks = Lerp(slot.FromTimestampTicks, slot.ToTimestampTicks, eased),
-                    Opacity = opacity
+                    Opacity = opacity,
+                    DotColor = LerpColor(slot.FromDotColor, slot.ToDotColor, eased),
+                    LabelColor = LerpColor(slot.FromLabelColor, slot.ToLabelColor, eased),
+                    Label = (!_morphFromAvailability && !_morphToAvailability)
+                        ? (_morphUseIntegerPrices
+                            ? Math.Round(Lerp(slot.FromPrice, slot.ToPrice, eased)).ToString("0", CultureInfo.InvariantCulture)
+                            : FormatInterpolatedNumber(Lerp(slot.FromPrice, slot.ToPrice, eased), slot.FromPrice, slot.ToPrice, isFinal: false))
+                        : (rawT < 0.5 ? slot.FromLabel : slot.ToLabel)
                 });
             }
             if (points.Count == 0 && _morphPointSlots.Count > 0)
@@ -818,7 +893,10 @@ public sealed partial class PriceHistoryChart : UserControl
                     V = Lerp(fallback.FromV, fallback.ToV, eased),
                     Price = Lerp(fallback.FromPrice, fallback.ToPrice, eased),
                     TimestampTicks = Lerp(fallback.FromTimestampTicks, fallback.ToTimestampTicks, eased),
-                    Opacity = 1.0
+                    Opacity = 1.0,
+                    DotColor = LerpColor(fallback.FromDotColor, fallback.ToDotColor, eased),
+                    LabelColor = LerpColor(fallback.FromLabelColor, fallback.ToLabelColor, eased),
+                    Label = rawT < 0.5 ? fallback.FromLabel : fallback.ToLabel
                 });
             }
 
@@ -827,11 +905,16 @@ public sealed partial class PriceHistoryChart : UserControl
             {
                 double opacity = Lerp(slot.FromOpacity, slot.ToOpacity, eased);
                 if (opacity < 0.04) continue;
+                bool useNumeric = !_morphFromAvailability && !_morphToAvailability;
                 yTicks.Add(new VisualYTickSnapshot
                 {
                     V = Lerp(slot.FromV, slot.ToV, eased),
                     Value = Lerp(slot.FromValue, slot.ToValue, eased),
-                    Opacity = opacity
+                    Opacity = opacity,
+                    Label = useNumeric
+                        ? Math.Round(Lerp(slot.FromValue, slot.ToValue, eased)).ToString("0", CultureInfo.InvariantCulture)
+                        : (rawT < 0.5 ? slot.FromLabel : slot.ToLabel),
+                    LabelColor = LerpColor(slot.FromLabelColor, slot.ToLabelColor, eased)
                 });
             }
 
@@ -844,126 +927,141 @@ public sealed partial class PriceHistoryChart : UserControl
                 SameDay = rawT < 0.5 ? _morphFromSameDay : _morphToSameDay,
                 TargetV = Lerp(_morphFromTargetV, _morphToTargetV, eased),
                 TargetPrice = Lerp(_morphFromTargetPrice, _morphToTargetPrice, eased),
-                TargetOpacity = Lerp(_morphFromTargetOpacity, _morphToTargetOpacity, eased)
+                TargetOpacity = Lerp(_morphFromTargetOpacity, _morphToTargetOpacity, eased),
+                IsAvailabilityMode = rawT < 0.5 ? _morphFromAvailability : _morphToAvailability,
+                LineStrokeColor = LerpColor(_morphFromLineColor, _morphToLineColor, eased)
             };
         }
 
         if (_points.Count == 0)
             return null;
 
-        double xSpan = Math.Max(1e-6, _curMaxX - _curMinX);
-        double ySpan = Math.Max(1e-6, _curMaxY - _curMinY);
+        // 上一次渲染处于可用性模式还是价格模式，取决于当前 _points（在 SetData/Redraw 替换前调用）。
+        // 注意：CaptureVisualSnapshot 在 _isAvailabilityMode 刚切换时调用，因此依据当前曲线真实已绘制的状态判断！
+        bool prevWasAvailability = PricePolyline.Stroke == _stepLineBrush ||
+                                   (_yLabelPool.Count == 2 && _yLabelPool[0].Text == AppLanguage.Get("Price.ChartAvailabilityAxisAvailable"));
 
-        int tickStart = Math.Max(0, (int)Math.Floor(_curMinX));
-        int tickEnd = Math.Min(_points.Count - 1, (int)Math.Ceiling(_curMaxX));
-        int lineStart = Math.Max(0, tickStart - 1);
-        int lineEnd = Math.Min(_points.Count - 1, tickEnd + 1);
-
-        var steadyPoints = new List<VisualPointSnapshot>(Math.Max(1, lineEnd - lineStart + 1));
-        for (int i = lineStart; i <= lineEnd; i++)
-        {
-            double finalPrice = _points[i].Price;
-            double animPrice = _revealActive
-                ? _curMinY + (finalPrice - _curMinY) * _revealProgress
-                : finalPrice;
-            steadyPoints.Add(new VisualPointSnapshot
-            {
-                U = (i - _curMinX) / xSpan,
-                V = (animPrice - _curMinY) / ySpan,
-                Price = finalPrice,
-                TimestampTicks = _points[i].Timestamp.LocalDateTime.Ticks,
-                Opacity = 1.0
-            });
-        }
-
-        List<double> rawYTicks = ComputeNiceYTicks(_curMinY, _curMaxY);
-        var steadyYTicks = new List<VisualYTickSnapshot>(rawYTicks.Count);
-        foreach (double tick in rawYTicks)
-        {
-            steadyYTicks.Add(new VisualYTickSnapshot
-            {
-                V = (tick - _curMinY) / ySpan,
-                Value = tick,
-                Opacity = 1.0
-            });
-        }
-
-        int visFirst = Math.Clamp((int)Math.Ceiling(_curMinX - 0.01), 0, _points.Count - 1);
-        int visLast = Math.Clamp((int)Math.Floor(_curMaxX + 0.01), 0, _points.Count - 1);
-        if (visLast < visFirst) visLast = visFirst;
-        bool sameDay = _points[visFirst].Timestamp.LocalDateTime.Date == _points[visLast].Timestamp.LocalDateTime.Date;
-        (double leftMargin, double bottomMargin) = MeasureAxisMargins(rawYTicks, sameDay);
-
-        double curTargetPrice = _targetAnimActive ? _curTargetPrice : _targetPrice;
-        double curTargetOpacity = _targetAnimActive ? _curTargetOpacity : (_targetPrice > 0 ? 1.0 : 0.0);
-        double targetV = curTargetPrice > 0 ? (curTargetPrice - _curMinY) / ySpan : 0.5;
-
-        return new VisualChartSnapshot
-        {
-            Points = steadyPoints,
-            YTicks = steadyYTicks,
-            LeftMargin = _lastLeftMargin > 0 ? _lastLeftMargin : leftMargin,
-            BottomMargin = _lastBottomMargin > 0 ? _lastBottomMargin : bottomMargin,
-            SameDay = sameDay,
-            TargetV = targetV,
-            TargetPrice = curTargetPrice,
-            TargetOpacity = curTargetOpacity
-        };
+        return BuildSteadyVisualSnapshot(
+            _curMinX, _curMaxX, _curMinY, _curMaxY,
+            _targetAnimActive ? _curTargetPrice : _targetPrice,
+            _targetAnimActive ? _curTargetOpacity : (_targetPrice > 0 ? 1.0 : 0.0),
+            prevWasAvailability,
+            applyReveal: true);
     }
 
-    private VisualChartSnapshot BuildTargetVisualSnapshot()
-    {
-        double xSpan = Math.Max(1e-6, _toMaxX - _toMinX);
-        double ySpan = Math.Max(1e-6, _toMaxY - _toMinY);
+    private VisualChartSnapshot BuildTargetVisualSnapshot() =>
+        BuildSteadyVisualSnapshot(
+            _toMinX, _toMaxX, _toMinY, _toMaxY,
+            _targetPrice,
+            !_isAvailabilityMode && _targetPrice > 0 ? 1.0 : 0.0,
+            _isAvailabilityMode,
+            applyReveal: false);
 
-        int tickStart = Math.Max(0, (int)Math.Floor(_toMinX));
-        int tickEnd = Math.Min(_points.Count - 1, (int)Math.Ceiling(_toMaxX));
+    private VisualChartSnapshot BuildSteadyVisualSnapshot(
+        double minX, double maxX, double minY, double maxY,
+        double targetPrice, double targetOpacity, bool availabilityMode, bool applyReveal)
+    {
+        double xSpan = Math.Max(1e-6, maxX - minX);
+        double ySpan = Math.Max(1e-6, maxY - minY);
+
+        int tickStart = Math.Max(0, (int)Math.Floor(minX));
+        int tickEnd = Math.Min(_points.Count - 1, (int)Math.Ceiling(maxX));
         int lineStart = Math.Max(0, tickStart - 1);
         int lineEnd = Math.Min(_points.Count - 1, tickEnd + 1);
 
-        var targetPoints = new List<VisualPointSnapshot>(Math.Max(1, lineEnd - lineStart + 1));
+        string availLabel = availabilityMode ? AppLanguage.Get("Price.ChartAvailabilityAxisAvailable") : "";
+        string soldOutLabel = availabilityMode ? AppLanguage.Get("Price.ChartAvailabilityAxisSoldOut") : "";
+
+        var points = new List<VisualPointSnapshot>(Math.Max(1, lineEnd - lineStart + 1));
         for (int i = lineStart; i <= lineEnd; i++)
         {
-            double price = _points[i].Price;
-            targetPoints.Add(new VisualPointSnapshot
+            PriceSample sample = _points[i];
+            if (availabilityMode)
             {
-                U = (i - _toMinX) / xSpan,
-                V = (price - _toMinY) / ySpan,
-                Price = price,
-                TimestampTicks = _points[i].Timestamp.LocalDateTime.Ticks,
-                Opacity = 1.0
-            });
+                points.Add(new VisualPointSnapshot
+                {
+                    U = (i - minX) / xSpan,
+                    V = sample.IsAvailable ? 0.72 : 0.28,
+                    Price = sample.IsAvailable ? sample.Price : 0,
+                    TimestampTicks = sample.Timestamp.LocalDateTime.Ticks,
+                    Opacity = 1.0,
+                    DotColor = sample.IsAvailable ? _availableBrush.Color : _soldOutBrush.Color,
+                    LabelColor = sample.IsAvailable ? _availableBrush.Color : _axisBrush.Color,
+                    Label = sample.IsAvailable
+                        ? (sample.Price > 0 ? "¥" + sample.Price.ToString("0.##", CultureInfo.InvariantCulture) : availLabel)
+                        : soldOutLabel
+                });
+            }
+            else
+            {
+                double finalPrice = sample.Price;
+                double animPrice = applyReveal && _revealActive
+                    ? minY + (finalPrice - minY) * _revealProgress
+                    : finalPrice;
+                points.Add(new VisualPointSnapshot
+                {
+                    U = (i - minX) / xSpan,
+                    V = (animPrice - minY) / ySpan,
+                    Price = finalPrice,
+                    TimestampTicks = sample.Timestamp.LocalDateTime.Ticks,
+                    Opacity = 1.0,
+                    DotColor = _curveBrush.Color,
+                    LabelColor = _labelBrush.Color,
+                    Label = finalPrice.ToString("0", CultureInfo.InvariantCulture)
+                });
+            }
         }
 
-        List<double> rawYTicks = ComputeNiceYTicks(_toMinY, _toMaxY);
-        var targetYTicks = new List<VisualYTickSnapshot>(rawYTicks.Count);
-        foreach (double tick in rawYTicks)
-        {
-            targetYTicks.Add(new VisualYTickSnapshot
-            {
-                V = (tick - _toMinY) / ySpan,
-                Value = tick,
-                Opacity = 1.0
-            });
-        }
-
-        int visFirst = Math.Clamp((int)Math.Ceiling(_toMinX - 0.01), 0, _points.Count - 1);
-        int visLast = Math.Clamp((int)Math.Floor(_toMaxX + 0.01), 0, _points.Count - 1);
+        int visFirst = Math.Clamp((int)Math.Ceiling(minX - 0.01), 0, _points.Count - 1);
+        int visLast = Math.Clamp((int)Math.Floor(maxX + 0.01), 0, _points.Count - 1);
         if (visLast < visFirst) visLast = visFirst;
         bool sameDay = _points[visFirst].Timestamp.LocalDateTime.Date == _points[visLast].Timestamp.LocalDateTime.Date;
-        (double leftMargin, double bottomMargin) = MeasureAxisMargins(rawYTicks, sameDay);
 
-        double targetV = _targetPrice > 0 ? (_targetPrice - _toMinY) / ySpan : 0.5;
+        List<VisualYTickSnapshot> yTicks;
+        double leftMargin;
+        double bottomMargin;
+        if (availabilityMode)
+        {
+            yTicks =
+            [
+                new VisualYTickSnapshot { V = 0.72, Value = 1, Opacity = 1.0, Label = availLabel, LabelColor = _availableBrush.Color },
+                new VisualYTickSnapshot { V = 0.28, Value = 0, Opacity = 1.0, Label = soldOutLabel, LabelColor = _axisBrush.Color }
+            ];
+            double yLabelW = Math.Max(MeasureAxisText(availLabel, 11).Width, MeasureAxisText(soldOutLabel, 11).Width);
+            leftMargin = Math.Max(42, Math.Ceiling(yLabelW) + 18);
+            bottomMargin = (sameDay ? 20 : 34) + 12;
+        }
+        else
+        {
+            List<double> rawYTicks = ComputeNiceYTicks(minY, maxY);
+            yTicks = new List<VisualYTickSnapshot>(rawYTicks.Count);
+            foreach (double tick in rawYTicks)
+            {
+                yTicks.Add(new VisualYTickSnapshot
+                {
+                    V = (tick - minY) / ySpan,
+                    Value = tick,
+                    Opacity = 1.0,
+                    Label = tick.ToString("0", CultureInfo.InvariantCulture),
+                    LabelColor = _axisBrush.Color
+                });
+            }
+            (leftMargin, bottomMargin) = MeasureAxisMargins(rawYTicks, sameDay);
+        }
+
+        double targetV = !availabilityMode && targetPrice > 0 ? (targetPrice - minY) / ySpan : 0.5;
         return new VisualChartSnapshot
         {
-            Points = targetPoints,
-            YTicks = targetYTicks,
+            Points = points,
+            YTicks = yTicks,
             LeftMargin = leftMargin,
             BottomMargin = bottomMargin,
             SameDay = sameDay,
             TargetV = targetV,
-            TargetPrice = _targetPrice,
-            TargetOpacity = _targetPrice > 0 ? 1.0 : 0.0
+            TargetPrice = availabilityMode ? 0 : targetPrice,
+            TargetOpacity = availabilityMode ? 0.0 : targetOpacity,
+            IsAvailabilityMode = availabilityMode,
+            LineStrokeColor = availabilityMode ? _stepLineBrush.Color : _curveBrush.Color
         };
     }
 
@@ -975,7 +1073,7 @@ public sealed partial class PriceHistoryChart : UserControl
         BuildMorphPointSlots(from.Points, to.Points, _morphPointSlots);
 
         _morphYTickSlots.Clear();
-        BuildMorphYTickSlots(from.YTicks, to.YTicks, _morphYTickSlots);
+        BuildMorphYTickSlots(from.YTicks, to.YTicks, from.IsAvailabilityMode, to.IsAvailabilityMode, _morphYTickSlots);
 
         _morphFromLeftMargin = from.LeftMargin;
         _morphToLeftMargin = to.LeftMargin;
@@ -983,6 +1081,10 @@ public sealed partial class PriceHistoryChart : UserControl
         _morphToBottomMargin = to.BottomMargin;
         _morphFromSameDay = from.SameDay;
         _morphToSameDay = to.SameDay;
+        _morphFromAvailability = from.IsAvailabilityMode;
+        _morphToAvailability = to.IsAvailabilityMode;
+        _morphFromLineColor = from.LineStrokeColor;
+        _morphToLineColor = to.LineStrokeColor;
 
         _morphFromTargetPrice = from.TargetPrice > 0 ? from.TargetPrice : to.TargetPrice;
         _morphToTargetPrice = to.TargetPrice > 0 ? to.TargetPrice : from.TargetPrice;
@@ -990,7 +1092,8 @@ public sealed partial class PriceHistoryChart : UserControl
         _morphToTargetV = to.TargetOpacity > 0.01 ? to.TargetV : from.TargetV;
         _morphFromTargetOpacity = from.TargetOpacity;
         _morphToTargetOpacity = to.TargetOpacity;
-        _morphUseIntegerPrices = IsAllIntegerPrices(from.Points) && IsAllIntegerPrices(to.Points);
+        _morphUseIntegerPrices = !from.IsAvailabilityMode && !to.IsAvailabilityMode &&
+                                 IsAllIntegerPrices(from.Points) && IsAllIntegerPrices(to.Points);
 
         _morphStartTicks = startTicks;
         _morphActive = true;
@@ -1050,7 +1153,10 @@ public sealed partial class PriceHistoryChart : UserControl
                         V = from[0].V,
                         Price = from[0].Price,
                         TimestampTicks = from[0].TimestampTicks,
-                        Opacity = k == anchors[0] ? from[0].Opacity : 0.0
+                        Opacity = k == anchors[0] ? from[0].Opacity : 0.0,
+                        DotColor = from[0].DotColor,
+                        LabelColor = from[0].LabelColor,
+                        Label = from[0].Label
                     };
                 }
             }
@@ -1072,7 +1178,10 @@ public sealed partial class PriceHistoryChart : UserControl
                             V = sample.V,
                             Price = sample.Price,
                             TimestampTicks = sample.TimestampTicks,
-                            Opacity = 0.0
+                            Opacity = 0.0,
+                            DotColor = sample.DotColor,
+                            LabelColor = sample.LabelColor,
+                            Label = sample.Label
                         };
                     }
                     interpolatedFrom[k1] = from[j + 1];
@@ -1097,7 +1206,10 @@ public sealed partial class PriceHistoryChart : UserControl
                     V = to[0].V,
                     Price = to[0].Price,
                     TimestampTicks = to[0].TimestampTicks,
-                    Opacity = k == toAnchors[0] ? to[0].Opacity : 0.0
+                    Opacity = k == toAnchors[0] ? to[0].Opacity : 0.0,
+                    DotColor = to[0].DotColor,
+                    LabelColor = to[0].LabelColor,
+                    Label = to[0].Label
                 };
             }
         }
@@ -1119,7 +1231,10 @@ public sealed partial class PriceHistoryChart : UserControl
                         V = sample.V,
                         Price = sample.Price,
                         TimestampTicks = sample.TimestampTicks,
-                        Opacity = 0.0
+                        Opacity = 0.0,
+                        DotColor = sample.DotColor,
+                        LabelColor = sample.LabelColor,
+                        Label = sample.Label
                     };
                 }
                 interpolatedTo[k1] = to[j + 1];
@@ -1141,17 +1256,63 @@ public sealed partial class PriceHistoryChart : UserControl
         FromTimestampTicks = from.TimestampTicks,
         ToTimestampTicks = to.TimestampTicks,
         FromOpacity = from.Opacity,
-        ToOpacity = to.Opacity
+        ToOpacity = to.Opacity,
+        FromDotColor = from.DotColor,
+        ToDotColor = to.DotColor,
+        FromLabelColor = from.LabelColor,
+        ToLabelColor = to.LabelColor,
+        FromLabel = from.Label,
+        ToLabel = to.Label
     };
 
     private static void BuildMorphYTickSlots(
         IReadOnlyList<VisualYTickSnapshot> from,
         IReadOnlyList<VisualYTickSnapshot> to,
+        bool fromAvailability,
+        bool toAvailability,
         List<MorphYTickSlot> output)
     {
         int m = from.Count;
         int n = to.Count;
         if (m == 0 || n == 0) return;
+
+        // 价格 ↔ 有房提醒跨模式切换：旧刻度原地/轻移淡出、新刻度淡入，避免数值刻度与“可订/订完”语义文字混插。
+        if (fromAvailability != toAvailability)
+        {
+            foreach (VisualYTickSnapshot f in from)
+            {
+                output.Add(new MorphYTickSlot
+                {
+                    FromV = f.V,
+                    ToV = f.V,
+                    FromValue = f.Value,
+                    ToValue = f.Value,
+                    FromOpacity = f.Opacity,
+                    ToOpacity = 0.0,
+                    FromLabel = f.Label,
+                    ToLabel = f.Label,
+                    FromLabelColor = f.LabelColor,
+                    ToLabelColor = f.LabelColor
+                });
+            }
+            foreach (VisualYTickSnapshot t in to)
+            {
+                output.Add(new MorphYTickSlot
+                {
+                    FromV = t.V,
+                    ToV = t.V,
+                    FromValue = t.Value,
+                    ToValue = t.Value,
+                    FromOpacity = 0.0,
+                    ToOpacity = t.Opacity,
+                    FromLabel = t.Label,
+                    ToLabel = t.Label,
+                    FromLabelColor = t.LabelColor,
+                    ToLabelColor = t.LabelColor
+                });
+            }
+            return;
+        }
 
         if (m == n)
         {
@@ -1172,7 +1333,9 @@ public sealed partial class PriceHistoryChart : UserControl
                     {
                         V = from[0].V,
                         Value = to[k].Value,
-                        Opacity = k == anchors[0] ? from[0].Opacity : 0.0
+                        Opacity = k == anchors[0] ? from[0].Opacity : 0.0,
+                        Label = k == anchors[0] ? from[0].Label : to[k].Label,
+                        LabelColor = from[0].LabelColor
                     };
                 }
             }
@@ -1192,7 +1355,9 @@ public sealed partial class PriceHistoryChart : UserControl
                         {
                             V = sample.V,
                             Value = to[k].Value,
-                            Opacity = 0.0
+                            Opacity = 0.0,
+                            Label = to[k].Label,
+                            LabelColor = to[k].LabelColor
                         };
                     }
                     interpolatedFrom[k1] = from[j + 1];
@@ -1214,7 +1379,9 @@ public sealed partial class PriceHistoryChart : UserControl
                 {
                     V = to[0].V,
                     Value = to[0].Value,
-                    Opacity = k == toAnchors[0] ? to[0].Opacity : 0.0
+                    Opacity = k == toAnchors[0] ? to[0].Opacity : 0.0,
+                    Label = k == toAnchors[0] ? to[0].Label : from[k].Label,
+                    LabelColor = to[0].LabelColor
                 };
             }
         }
@@ -1234,7 +1401,9 @@ public sealed partial class PriceHistoryChart : UserControl
                     {
                         V = sample.V,
                         Value = sample.Value,
-                        Opacity = 0.0
+                        Opacity = 0.0,
+                        Label = from[k].Label,
+                        LabelColor = from[k].LabelColor
                     };
                 }
                 interpolatedTo[k1] = to[j + 1];
@@ -1252,7 +1421,11 @@ public sealed partial class PriceHistoryChart : UserControl
         FromValue = from.Value,
         ToValue = to.Value,
         FromOpacity = from.Opacity,
-        ToOpacity = to.Opacity
+        ToOpacity = to.Opacity,
+        FromLabel = from.Label,
+        ToLabel = to.Label,
+        FromLabelColor = from.LabelColor,
+        ToLabelColor = to.LabelColor
     };
 
     private void RenderChart()
@@ -1270,6 +1443,15 @@ public sealed partial class PriceHistoryChart : UserControl
             RenderMorphChart(totalWidth, totalHeight);
             return;
         }
+
+        if (_isAvailabilityMode)
+        {
+            RenderAvailabilityChart(totalWidth, totalHeight);
+            return;
+        }
+
+        PricePolyline.Stroke = _curveBrush;
+        TooltipColorDot.Fill = _curveBrush;
 
         // 确定当前视野内的时间标签格式：同天 HH:mm:ss，跨天两行 MM-dd / HH:mm
         int visFirst = Math.Clamp((int)Math.Ceiling(_curMinX - 0.01), 0, _points.Count - 1);
@@ -1335,6 +1517,7 @@ public sealed partial class PriceHistoryChart : UserControl
 
             TextBlock lbl = _yLabelPool[i];
             lbl.Text = tick.ToString("0", CultureInfo.InvariantCulture);
+            lbl.Foreground = _axisBrush;
             lbl.Opacity = 1.0;
             lbl.Visibility = Visibility.Visible;
             lbl.Measure(InfiniteSize);
@@ -1427,6 +1610,7 @@ public sealed partial class PriceHistoryChart : UserControl
             linePoints.Add(new Point(x, y));
 
             Ellipse dot = _dotPool[pointPoolIdx];
+            dot.Fill = _curveBrush;
             if (dot.Tag is not int prevIdx || prevIdx != i)
             {
                 dot.Tag = i;
@@ -1440,6 +1624,7 @@ public sealed partial class PriceHistoryChart : UserControl
             dot.Visibility = Visibility.Visible;
 
             TextBlock pLbl = _priceLabelPool[pointPoolIdx];
+            pLbl.Foreground = _labelBrush;
             double labelOpacity = 1.0;
             if (i < _labelFadeStartTicks.Count && _labelFadeStartTicks[i] > 0 && AppSettings.ChartAnimation)
             {
@@ -1469,6 +1654,206 @@ public sealed partial class PriceHistoryChart : UserControl
         CollapseExcess(_priceLabelPool, pointPoolIdx);
 
         // 若指针正在图内悬停，同步更新悬浮提示位置
+        if (_isPointerInside && !_isDragging)
+            UpdateHoverAt(_lastPointerPos, fromRender: true);
+    }
+
+    /// <summary>
+    /// 有房提醒房型专用时间线视图：以“可订 / 订完”双状态阶梯线与语义圆点展示每次巡检状态，
+    /// 恢复可订时高亮绿色并标注可订价格，避免把售空采样强行画成 ¥0 折线。
+    /// </summary>
+    private void RenderAvailabilityChart(double totalWidth, double totalHeight)
+    {
+        int visFirst = Math.Clamp((int)Math.Ceiling(_curMinX - 0.01), 0, _points.Count - 1);
+        int visLast = Math.Clamp((int)Math.Floor(_curMaxX + 0.01), 0, _points.Count - 1);
+        if (visLast < visFirst) visLast = visFirst;
+
+        bool sameDay = _points[visFirst].Timestamp.LocalDateTime.Date == _points[visLast].Timestamp.LocalDateTime.Date;
+        string xFormat = sameDay ? "HH:mm:ss" : "MM-dd\nHH:mm";
+
+        string availLabel = AppLanguage.Get("Price.ChartAvailabilityAxisAvailable");
+        string soldOutLabel = AppLanguage.Get("Price.ChartAvailabilityAxisSoldOut");
+        double yLabelW = Math.Max(
+            MeasureAxisText(availLabel, 11).Width,
+            MeasureAxisText(soldOutLabel, 11).Width);
+        double leftMargin = Math.Max(42, Math.Ceiling(yLabelW) + 18);
+        double bottomMargin = (sameDay ? 20 : 34) + 12;
+        double topMargin = PlotTopMargin;
+        double rightMargin = 16;
+
+        double plotLeft = leftMargin;
+        double plotTop = topMargin;
+        double plotRight = Math.Max(plotLeft + 20, totalWidth - rightMargin);
+        double plotBottom = Math.Max(plotTop + 20, totalHeight - bottomMargin);
+        double plotWidth = plotRight - plotLeft;
+        double plotHeight = plotBottom - plotTop;
+
+        _lastPlotLeft = plotLeft;
+        _lastPlotWidth = plotWidth;
+        _lastPlotTop = plotTop;
+        _lastPlotBottom = plotBottom;
+        _lastLeftMargin = leftMargin;
+        _lastBottomMargin = bottomMargin;
+        _lastSameDay = sameDay;
+
+        double xSpan = Math.Max(1e-6, _curMaxX - _curMinX);
+        double MapX(double index) => plotLeft + (index - _curMinX) / xSpan * plotWidth;
+        double yAvail = plotTop + plotHeight * 0.28;
+        double ySoldOut = plotTop + plotHeight * 0.72;
+
+        PlotLayer.Clip = new RectangleGeometry
+        {
+            Rect = new Rect(plotLeft, 0, plotWidth, plotBottom + DotRadius + 2)
+        };
+
+        // 1. 两条语义状态泳道参考线与 Y 轴状态标签（可订 / 订完）
+        EnsurePoolSize(_yGridPool, GridLayer, 2, () => new Line { Stroke = _gridBrush, StrokeThickness = 1 });
+        EnsurePoolSize(_yLabelPool, GridLayer, 2, () => new TextBlock { FontSize = 11 });
+
+        (double yPos, string labelText, Brush labelBrush)[] lanes =
+        [
+            (yAvail, availLabel, _availableBrush),
+            (ySoldOut, soldOutLabel, _axisBrush)
+        ];
+        for (int i = 0; i < lanes.Length; i++)
+        {
+            Line line = _yGridPool[i];
+            line.X1 = plotLeft;
+            line.X2 = plotRight;
+            line.Y1 = lanes[i].yPos;
+            line.Y2 = lanes[i].yPos;
+            line.Opacity = 1.0;
+            line.Visibility = Visibility.Visible;
+
+            TextBlock lbl = _yLabelPool[i];
+            lbl.Text = lanes[i].labelText;
+            lbl.Foreground = lanes[i].labelBrush;
+            lbl.Opacity = 1.0;
+            lbl.Visibility = Visibility.Visible;
+            lbl.Measure(InfiniteSize);
+            Canvas.SetLeft(lbl, Math.Max(2, plotLeft - 8 - lbl.DesiredSize.Width));
+            Canvas.SetTop(lbl, lanes[i].yPos - lbl.DesiredSize.Height / 2.0);
+        }
+        CollapseExcess(_yGridPool, 2);
+        CollapseExcess(_yLabelPool, 2);
+
+        // 2. X 轴垂直网格与时间刻度
+        int tickStart = Math.Max(0, (int)Math.Floor(_curMinX));
+        int tickEnd = Math.Min(_points.Count - 1, (int)Math.Ceiling(_curMaxX));
+        int xGridNeeded = Math.Max(0, tickEnd - tickStart + 1);
+        EnsurePoolSize(_xGridPool, GridLayer, xGridNeeded, () => new Line { Stroke = _gridBrush, StrokeThickness = 1 });
+        EnsurePoolSize(_xLabelPool, GridLayer, xGridNeeded, () => new TextBlock
+        {
+            FontSize = 11,
+            Foreground = _axisBrush,
+            TextAlignment = TextAlignment.Center
+        });
+
+        int xPoolIdx = 0;
+        for (int i = tickStart; i <= tickEnd; i++)
+        {
+            double x = MapX(i);
+            Line vLine = _xGridPool[xPoolIdx];
+            if (x >= plotLeft - 0.5 && x <= plotRight + 0.5)
+            {
+                vLine.X1 = x;
+                vLine.X2 = x;
+                vLine.Y1 = plotTop;
+                vLine.Y2 = plotBottom;
+                vLine.Opacity = 1.0;
+                vLine.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                vLine.Visibility = Visibility.Collapsed;
+            }
+
+            double edgeOpacity = ComputeEdgeOpacity(x, plotLeft, plotRight);
+            TextBlock xLbl = _xLabelPool[xPoolIdx];
+            if (edgeOpacity > 0.02)
+            {
+                xLbl.Text = _points[i].Timestamp.LocalDateTime.ToString(xFormat, CultureInfo.InvariantCulture);
+                xLbl.Foreground = _axisBrush;
+                xLbl.Opacity = edgeOpacity;
+                xLbl.Visibility = Visibility.Visible;
+                xLbl.Measure(InfiniteSize);
+                Canvas.SetLeft(xLbl, x - xLbl.DesiredSize.Width / 2.0);
+                Canvas.SetTop(xLbl, plotBottom + 8);
+            }
+            else
+            {
+                xLbl.Visibility = Visibility.Collapsed;
+            }
+            xPoolIdx++;
+        }
+        CollapseExcess(_xGridPool, xPoolIdx);
+        CollapseExcess(_xLabelPool, xPoolIdx);
+
+        TargetLine.Visibility = Visibility.Collapsed;
+        TargetLabel.Visibility = Visibility.Collapsed;
+
+        // 3. 阶梯状态连接线 + 语义状态圆点 + 状态/价格标签
+        int lineStart = Math.Max(0, tickStart - 1);
+        int lineEnd = Math.Min(_points.Count - 1, tickEnd + 1);
+        var linePoints = new PointCollection();
+        int pointPoolIdx = 0;
+        int neededPoints = Math.Max(0, lineEnd - lineStart + 1);
+        EnsurePointPools(neededPoints);
+
+        double prevY = 0;
+        for (int i = lineStart; i <= lineEnd; i++)
+        {
+            PriceSample sample = _points[i];
+            double x = MapX(i);
+            double y = sample.IsAvailable ? yAvail : ySoldOut;
+
+            if (i > lineStart)
+                linePoints.Add(new Point(x, prevY));
+            linePoints.Add(new Point(x, y));
+            prevY = y;
+
+            Ellipse dot = _dotPool[pointPoolIdx];
+            dot.Fill = sample.IsAvailable ? _availableBrush : _soldOutBrush;
+            if (dot.Tag is not int prevIdx || prevIdx != i)
+            {
+                dot.Tag = i;
+                Visual dotVisual = ElementCompositionPreview.GetElementVisual(dot);
+                dotVisual.StopAnimation("Scale");
+                dotVisual.Scale = i == _hoveredIndex ? HoveredDotScale : Vector3.One;
+            }
+            Canvas.SetLeft(dot, x - DotRadius);
+            Canvas.SetTop(dot, y - DotRadius);
+            dot.Opacity = 1.0;
+            dot.Visibility = Visibility.Visible;
+
+            TextBlock pLbl = _priceLabelPool[pointPoolIdx];
+            pLbl.Text = sample.IsAvailable
+                ? (sample.Price > 0 ? "¥" + sample.Price.ToString("0.##", CultureInfo.InvariantCulture) : availLabel)
+                : soldOutLabel;
+            pLbl.Foreground = sample.IsAvailable ? _availableBrush : _axisBrush;
+            pLbl.Opacity = 1.0;
+            pLbl.Visibility = Visibility.Visible;
+            pLbl.Measure(InfiniteSize);
+            Canvas.SetLeft(pLbl, x - pLbl.DesiredSize.Width / 2.0);
+            Canvas.SetTop(pLbl, Math.Max(2, y - pLbl.DesiredSize.Height - PriceLabelVerticalOffset));
+
+            pointPoolIdx++;
+        }
+
+        PricePolyline.Stroke = _stepLineBrush;
+        PricePolyline.Points = linePoints;
+        PricePolyline.Visibility = linePoints.Count >= 2 ? Visibility.Visible : Visibility.Collapsed;
+
+        for (int i = pointPoolIdx; i < _dotPool.Count; i++)
+        {
+            _dotPool[i].Tag = null;
+            Visual dotVisual = ElementCompositionPreview.GetElementVisual(_dotPool[i]);
+            dotVisual.StopAnimation("Scale");
+            dotVisual.Scale = Vector3.One;
+        }
+        CollapseExcess(_dotPool, pointPoolIdx);
+        CollapseExcess(_priceLabelPool, pointPoolIdx);
+
         if (_isPointerInside && !_isDragging)
             UpdateHoverAt(_lastPointerPos, fromRender: true);
     }
@@ -1506,7 +1891,11 @@ public sealed partial class PriceHistoryChart : UserControl
             Rect = new Rect(plotLeft, 0, plotWidth, plotBottom + DotRadius + 2)
         };
 
-        // 1. 连续形变 Y 轴网格与刻度数字
+        bool isCrossMode = _morphFromAvailability || _morphToAvailability;
+        _morphLineBrush.Color = LerpColor(_morphFromLineColor, _morphToLineColor, eased);
+        PricePolyline.Stroke = _morphLineBrush;
+
+        // 1. 连续形变 Y 轴网格与刻度文字/数字
         int yCount = _morphYTickSlots.Count;
         EnsurePoolSize(_yGridPool, GridLayer, yCount, () => new Line { Stroke = _gridBrush, StrokeThickness = 1 });
         EnsurePoolSize(_yLabelPool, GridLayer, yCount, () => new TextBlock
@@ -1534,7 +1923,16 @@ public sealed partial class PriceHistoryChart : UserControl
                 line.Opacity = opacity;
                 line.Visibility = Visibility.Visible;
 
-                lbl.Text = Math.Round(value).ToString("0", CultureInfo.InvariantCulture);
+                if (isCrossMode)
+                {
+                    lbl.Text = rawT < 0.5 ? slot.FromLabel : slot.ToLabel;
+                    SetDynamicForeground(lbl, LerpColor(slot.FromLabelColor, slot.ToLabelColor, eased));
+                }
+                else
+                {
+                    lbl.Text = Math.Round(value).ToString("0", CultureInfo.InvariantCulture);
+                    lbl.Foreground = _axisBrush;
+                }
                 lbl.Opacity = opacity;
                 lbl.Visibility = Visibility.Visible;
                 lbl.Measure(InfiniteSize);
@@ -1557,7 +1955,7 @@ public sealed partial class PriceHistoryChart : UserControl
         double targetY = plotBottom - targetV * plotHeight;
         UpdateTargetOverlay(targetPrice, targetY, targetOpacity, plotLeft, plotRight, plotBottom);
 
-        // 3. 连续形变折线、X 轴时间刻度、数据点圆点与上方价格标签
+        // 3. 连续形变折线/阶梯线、X 轴时间刻度、数据点圆点与上方标签
         int pointCount = _morphPointSlots.Count;
         EnsurePoolSize(_xGridPool, GridLayer, pointCount, () => new Line { Stroke = _gridBrush, StrokeThickness = 1 });
         EnsurePoolSize(_xLabelPool, GridLayer, pointCount, () => new TextBlock
@@ -1568,6 +1966,8 @@ public sealed partial class PriceHistoryChart : UserControl
         });
         EnsurePointPools(pointCount);
 
+        double stepBlend = Lerp(_morphFromAvailability ? 1.0 : 0.0, _morphToAvailability ? 1.0 : 0.0, eased);
+        double prevLineY = 0;
         var linePoints = new PointCollection();
         for (int i = 0; i < pointCount; i++)
         {
@@ -1583,7 +1983,10 @@ public sealed partial class PriceHistoryChart : UserControl
 
             double x = plotLeft + u * plotWidth;
             double y = plotBottom - v * plotHeight;
+            if (i > 0 && stepBlend > 0.001)
+                linePoints.Add(new Point(x, Lerp(y, prevLineY, stepBlend)));
             linePoints.Add(new Point(x, y));
+            prevLineY = y;
 
             Line vLine = _xGridPool[i];
             if (slotOpacity > 0.02 && x >= plotLeft - 0.5 && x <= plotRight + 0.5)
@@ -1621,6 +2024,10 @@ public sealed partial class PriceHistoryChart : UserControl
             Visual dotVisual = ElementCompositionPreview.GetElementVisual(dot);
             dotVisual.StopAnimation("Scale");
             dotVisual.Scale = Vector3.One;
+            if (isCrossMode)
+                SetDynamicDotFill(dot, LerpColor(slot.FromDotColor, slot.ToDotColor, eased));
+            else
+                dot.Fill = _curveBrush;
             Canvas.SetLeft(dot, x - DotRadius);
             Canvas.SetTop(dot, y - DotRadius);
             dot.Opacity = slotOpacity;
@@ -1629,14 +2036,59 @@ public sealed partial class PriceHistoryChart : UserControl
             TextBlock pLbl = _priceLabelPool[i];
             if (slotOpacity > 0.02)
             {
-                pLbl.Text = _morphUseIntegerPrices
-                    ? Math.Round(price).ToString("0", CultureInfo.InvariantCulture)
-                    : FormatInterpolatedNumber(price, slot.FromPrice, slot.ToPrice, isFinal: false);
-                pLbl.Opacity = slotOpacity;
-                pLbl.Visibility = Visibility.Visible;
-                pLbl.Measure(InfiniteSize);
-                Canvas.SetLeft(pLbl, x - pLbl.DesiredSize.Width / 2.0);
-                Canvas.SetTop(pLbl, Math.Max(2, y - pLbl.DesiredSize.Height - PriceLabelVerticalOffset));
+                if (!isCrossMode)
+                {
+                    pLbl.Text = _morphUseIntegerPrices
+                        ? Math.Round(price).ToString("0", CultureInfo.InvariantCulture)
+                        : FormatInterpolatedNumber(price, slot.FromPrice, slot.ToPrice, isFinal: false);
+                    pLbl.Foreground = _labelBrush;
+                    pLbl.Opacity = slotOpacity;
+                    pLbl.Visibility = Visibility.Visible;
+                    pLbl.Measure(InfiniteSize);
+                    Canvas.SetLeft(pLbl, x - pLbl.DesiredSize.Width / 2.0);
+                    Canvas.SetTop(pLbl, Math.Max(2, y - pLbl.DesiredSize.Height - PriceLabelVerticalOffset));
+                }
+                else
+                {
+                    bool sameLabel = string.Equals(slot.FromLabel, slot.ToLabel, StringComparison.Ordinal);
+                    string activeText;
+                    double fadeAlpha;
+                    Color labelColor;
+                    if (sameLabel)
+                    {
+                        activeText = slot.ToLabel;
+                        fadeAlpha = 1.0;
+                        labelColor = LerpColor(slot.FromLabelColor, slot.ToLabelColor, eased);
+                    }
+                    else if (rawT < 0.45)
+                    {
+                        activeText = slot.FromLabel;
+                        fadeAlpha = Math.Clamp(1.0 - rawT / 0.45, 0.0, 1.0);
+                        labelColor = slot.FromLabelColor;
+                    }
+                    else
+                    {
+                        activeText = slot.ToLabel;
+                        fadeAlpha = Math.Clamp((rawT - 0.45) / 0.55, 0.0, 1.0);
+                        labelColor = slot.ToLabelColor;
+                    }
+
+                    double labelOpacity = slotOpacity * fadeAlpha;
+                    if (!string.IsNullOrEmpty(activeText) && labelOpacity > 0.02)
+                    {
+                        pLbl.Text = activeText;
+                        SetDynamicForeground(pLbl, labelColor);
+                        pLbl.Opacity = labelOpacity;
+                        pLbl.Visibility = Visibility.Visible;
+                        pLbl.Measure(InfiniteSize);
+                        Canvas.SetLeft(pLbl, x - pLbl.DesiredSize.Width / 2.0);
+                        Canvas.SetTop(pLbl, Math.Max(2, y - pLbl.DesiredSize.Height - PriceLabelVerticalOffset));
+                    }
+                    else
+                    {
+                        pLbl.Visibility = Visibility.Collapsed;
+                    }
+                }
             }
             else
             {
@@ -1651,6 +2103,33 @@ public sealed partial class PriceHistoryChart : UserControl
         CollapseExcess(_xLabelPool, pointCount);
         CollapseExcess(_dotPool, pointCount);
         CollapseExcess(_priceLabelPool, pointCount);
+    }
+
+    private void SetDynamicForeground(TextBlock target, Color color)
+    {
+        if (target.Foreground is SolidColorBrush sb &&
+            !ReferenceEquals(sb, _axisBrush) &&
+            !ReferenceEquals(sb, _labelBrush) &&
+            !ReferenceEquals(sb, _availableBrush) &&
+            !ReferenceEquals(sb, _soldOutBrush))
+        {
+            sb.Color = color;
+            return;
+        }
+        target.Foreground = new SolidColorBrush(color);
+    }
+
+    private void SetDynamicDotFill(Ellipse target, Color color)
+    {
+        if (target.Fill is SolidColorBrush sb &&
+            !ReferenceEquals(sb, _curveBrush) &&
+            !ReferenceEquals(sb, _availableBrush) &&
+            !ReferenceEquals(sb, _soldOutBrush))
+        {
+            sb.Color = color;
+            return;
+        }
+        target.Fill = new SolidColorBrush(color);
     }
 
     private void EnsurePointPools(int neededPoints)
@@ -1960,10 +2439,18 @@ public sealed partial class PriceHistoryChart : UserControl
         }
 
         PriceSample sample = _points[bestIdx];
-        double animPrice = _revealActive
-            ? _curMinY + (sample.Price - _curMinY) * _revealProgress
-            : sample.Price;
-        double py = _lastPlotBottom - (animPrice - _curMinY) / ySpan * plotHeight;
+        double py;
+        if (_isAvailabilityMode)
+        {
+            py = sample.IsAvailable ? (_lastPlotTop + plotHeight * 0.28) : (_lastPlotTop + plotHeight * 0.72);
+        }
+        else
+        {
+            double animPrice = _revealActive
+                ? _curMinY + (sample.Price - _curMinY) * _revealProgress
+                : sample.Price;
+            py = _lastPlotBottom - (animPrice - _curMinY) / ySpan * plotHeight;
+        }
 
         HoverGuideLine.X1 = 0;
         HoverGuideLine.X2 = 0;
@@ -1974,7 +2461,20 @@ public sealed partial class PriceHistoryChart : UserControl
         if (isNewHover || pointChanged)
         {
             TooltipTimeText.Text = sample.Timestamp.LocalDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
-            TooltipPriceText.Text = "¥" + sample.Price.ToString("0.##", CultureInfo.InvariantCulture);
+            if (_isAvailabilityMode)
+            {
+                TooltipColorDot.Fill = sample.IsAvailable ? _availableBrush : _soldOutBrush;
+                TooltipPriceText.Text = sample.IsAvailable
+                    ? (sample.Price > 0
+                        ? $"{AppLanguage.Get("Price.AvailabilityAlertAvailableSimple")} · ¥{sample.Price.ToString("0.##", CultureInfo.InvariantCulture)}"
+                        : AppLanguage.Get("Price.AvailabilityAlertAvailableSimple"))
+                    : AppLanguage.Get("Price.AvailabilityStatusSoldOut");
+            }
+            else
+            {
+                TooltipColorDot.Fill = _curveBrush;
+                TooltipPriceText.Text = "¥" + sample.Price.ToString("0.##", CultureInfo.InvariantCulture);
+            }
         }
 
         TooltipCard.Visibility = Visibility.Visible;
@@ -2141,7 +2641,7 @@ public sealed partial class PriceHistoryChart : UserControl
         visual.StartAnimation(target, anim);
     }
 
-    /// <summary>仅在初始化与切换语言时更新汇总条静态文案，切换房型或刷新数据时保持文字静止不闪烁。</summary>
+    /// <summary>仅在初始化与切换语言时更新两层汇总条静态文案，两层并存以便切换时垂直淡入滑出。</summary>
     private void ApplySummaryStaticLabels()
     {
         (string curPrefix, _) = SplitCurrencyTemplate("Price.ChartCurrent");
@@ -2151,6 +2651,50 @@ public sealed partial class PriceHistoryChart : UserControl
         CurrentLabelText.Text = curPrefix;
         MinLabelText.Text = minPrefix;
         MaxLabelText.Text = maxPrefix;
+
+        AvailStatusLabelText.Text = AppLanguage.Get("Price.ChartAvailabilityStatus");
+        AvailChecksLabelText.Text = AppLanguage.Get("Price.ChartAvailabilityChecks");
+        AvailHitsLabelText.Text = AppLanguage.Get("Price.ChartAvailabilityHits");
+    }
+
+    private void SetSummaryLayerActive(bool availabilityMode, bool animate)
+    {
+        bool useTransition = animate && AppSettings.ChartAnimation && IsLoaded;
+        if (!useTransition)
+        {
+            PriceSummaryLayer.OpacityTransition = null;
+            PriceSummaryLayer.TranslationTransition = null;
+            AvailabilitySummaryLayer.OpacityTransition = null;
+            AvailabilitySummaryLayer.TranslationTransition = null;
+        }
+        else
+        {
+            PriceSummaryLayer.OpacityTransition = _priceOpacityTransition;
+            PriceSummaryLayer.TranslationTransition = _priceTranslationTransition;
+            AvailabilitySummaryLayer.OpacityTransition = _availOpacityTransition;
+            AvailabilitySummaryLayer.TranslationTransition = _availTranslationTransition;
+        }
+
+        if (availabilityMode)
+        {
+            PriceSummaryLayer.Opacity = 0;
+            PriceSummaryLayer.Translation = new Vector3(0, -6, 0);
+            PriceSummaryLayer.IsHitTestVisible = false;
+
+            AvailabilitySummaryLayer.Opacity = 1;
+            AvailabilitySummaryLayer.Translation = Vector3.Zero;
+            AvailabilitySummaryLayer.IsHitTestVisible = true;
+        }
+        else
+        {
+            PriceSummaryLayer.Opacity = 1;
+            PriceSummaryLayer.Translation = Vector3.Zero;
+            PriceSummaryLayer.IsHitTestVisible = true;
+
+            AvailabilitySummaryLayer.Opacity = 0;
+            AvailabilitySummaryLayer.Translation = new Vector3(0, 6, 0);
+            AvailabilitySummaryLayer.IsHitTestVisible = false;
+        }
     }
 
     private static (string Prefix, string Suffix) SplitCurrencyTemplate(string resourceKey)
@@ -2191,6 +2735,40 @@ public sealed partial class PriceHistoryChart : UserControl
             return;
         }
 
+        if (_isAvailabilityMode)
+        {
+            _summaryAnimActive = false;
+            PriceSample latest = _points[^1];
+            int totalChecks = _points.Count;
+            int availableHits = _points.Count(p => p.IsAvailable);
+
+            AvailStatusValueText.Text = latest.IsAvailable
+                ? (latest.Price > 0
+                    ? "¥" + latest.Price.ToString("0.##", CultureInfo.InvariantCulture)
+                    : AppLanguage.Get("Price.AvailabilityAlertAvailableSimple"))
+                : AppLanguage.Get("Price.AvailabilityStatusSoldOut");
+            AvailChecksValueText.Text = AppLanguage.Format("Price.ChartAvailabilityChecksUnit", totalChecks);
+            AvailHitsValueText.Text = AppLanguage.Format("Price.ChartAvailabilityChecksUnit", availableHits);
+
+            _availabilityReady = latest.IsAvailable;
+            AvailabilityStatusBadgeText.Text = AppLanguage.Get(latest.IsAvailable
+                ? "Price.ChartAvailabilityReady"
+                : "Price.ChartAvailabilityWaiting");
+            ApplySummaryThemeBrushes();
+
+            bool layerAnimate = animate && _summaryInitialized && !_summaryIsAvailabilityMode;
+            SetSummaryLayerActive(availabilityMode: true, animate: layerAnimate);
+            _summaryIsAvailabilityMode = true;
+            _summaryInitialized = true;
+            SummaryBar.Visibility = Visibility.Visible;
+            return;
+        }
+
+        bool switchingToPrice = animate && _summaryInitialized && _summaryIsAvailabilityMode;
+        SetSummaryLayerActive(availabilityMode: false, animate: switchingToPrice);
+        bool keepPreviousPriceNumbers = _summaryInitialized && !_summaryIsAvailabilityMode;
+        _summaryIsAvailabilityMode = false;
+
         double current = _points[^1].Price;
         double min = _points.Min(p => p.Price);
         double max = _points.Max(p => p.Price);
@@ -2221,7 +2799,7 @@ public sealed partial class PriceHistoryChart : UserControl
 
         ApplyTargetStatusLabelsIfNeeded(nextKind, reached, forceRefreshLabels);
 
-        bool shouldAnimate = animate && _summaryInitialized && AppSettings.ChartAnimation && IsLoaded;
+        bool shouldAnimate = animate && keepPreviousPriceNumbers && AppSettings.ChartAnimation && IsLoaded;
         if (shouldAnimate)
         {
             _fromSummaryCurrent = _curSummaryCurrent;
@@ -2328,25 +2906,38 @@ public sealed partial class PriceHistoryChart : UserControl
 
     private void ApplySummaryThemeBrushes()
     {
-        if (_targetStatusKind == TargetStatusKind.None)
-            return;
+        Brush successBg = default!;
+        Brush successFg = default!;
+        bool successLoaded = false;
 
-        Brush badgeBackground;
-        Brush badgeForeground;
-        if (_targetStatusReached)
+        (Brush Bg, Brush Fg) ResolveBadgeBrushes(bool positive)
         {
-            (badgeBackground, badgeForeground) = UiHelpers.GetSuccessBadgeBrushes(this);
-        }
-        else
-        {
-            badgeBackground = GetThemeBrush("ControlFillColorDefaultBrush");
-            badgeForeground = GetThemeBrush("TextFillColorSecondaryBrush");
+            if (positive)
+            {
+                if (!successLoaded)
+                {
+                    (successBg, successFg) = UiHelpers.GetSuccessBadgeBrushes(this);
+                    successLoaded = true;
+                }
+                return (successBg, successFg);
+            }
+            return (
+                GetThemeBrush("ControlFillColorDefaultBrush"),
+                GetThemeBrush("TextFillColorSecondaryBrush"));
         }
 
-        TargetStatusBadge.Background = badgeBackground;
-        TargetStatusPrefixText.Foreground = badgeForeground;
-        TargetStatusValueText.Foreground = badgeForeground;
-        TargetStatusSuffixText.Foreground = badgeForeground;
+        if (_targetStatusKind != TargetStatusKind.None)
+        {
+            (Brush badgeBackground, Brush badgeForeground) = ResolveBadgeBrushes(_targetStatusReached);
+            TargetStatusBadge.Background = badgeBackground;
+            TargetStatusPrefixText.Foreground = badgeForeground;
+            TargetStatusValueText.Foreground = badgeForeground;
+            TargetStatusSuffixText.Foreground = badgeForeground;
+        }
+
+        (Brush availBg, Brush availFg) = ResolveBadgeBrushes(_availabilityReady);
+        AvailabilityStatusBadge.Background = availBg;
+        AvailabilityStatusBadgeText.Foreground = availFg;
     }
 
     private Brush GetThemeBrush(string key)

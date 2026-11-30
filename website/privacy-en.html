@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <script>
+    try {
+      const s = localStorage.getItem("color-scheme");
+      if (s === "light" || s === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = s;
+      }
+    } catch (e) {}
+  </script>
+  <title>Privacy Policy · HotelPriceMonitor</title>
+  <meta name="description" content="Privacy Policy for HotelPriceMonitor: local-first Windows desktop hotel price tracker with zero telemetry and DPAPI-encrypted storage." />
+  <link rel="icon" href="./favicon.ico" />
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module" src="/src/entries/privacy-en.ts"></script>
+</body>
+</html>

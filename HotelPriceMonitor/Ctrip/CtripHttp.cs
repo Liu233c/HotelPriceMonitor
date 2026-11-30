@@ -56,7 +56,7 @@ internal static class CtripHttp
                 AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
                 PooledConnectionLifetime = TimeSpan.FromMinutes(3),
                 PooledConnectionIdleTimeout = TimeSpan.FromMinutes(2),
-                ConnectTimeout = TimeSpan.FromSeconds(10)
+                ConnectTimeout = TimeSpan.FromSeconds(8)
             };
 
             if (node is not null)

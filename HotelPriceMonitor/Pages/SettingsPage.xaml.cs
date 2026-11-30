@@ -314,8 +314,7 @@ public sealed partial class SettingsPage : Page, ILocalizedPage
                 VerticalAlignment = VerticalAlignment.Center,
                 TextWrapping = TextWrapping.Wrap,
                 TextAlignment = TextAlignment.Center,
-                Text = AppLanguage.Get("ProxyDialog.EmptyHint"),
-                Foreground = UiHelpers.GetThemeBrush(this, "TextFillColorSecondaryBrush")
+                Text = AppLanguage.Get("ProxyDialog.EmptyHint")
             };
 
             void RefreshEmptyHint() =>
@@ -403,8 +402,7 @@ public sealed partial class SettingsPage : Page, ILocalizedPage
             var status = new TextBlock
             {
                 Width = FieldWidth,
-                TextWrapping = TextWrapping.Wrap,
-                Foreground = UiHelpers.GetThemeBrush(this, "TextFillColorSecondaryBrush")
+                TextWrapping = TextWrapping.Wrap
             };
 
             var incompleteTip = new TeachingTip
@@ -959,12 +957,23 @@ public sealed partial class SettingsPage : Page, ILocalizedPage
             var dialog = new ContentDialog
             {
                 XamlRoot = XamlRoot,
+                RequestedTheme = UiHelpers.GetWindowRequestedTheme(),
                 Title = AppLanguage.Get("ProxyDialog.Title"),
                 Content = body,
                 PrimaryButtonText = AppLanguage.Get("ProxyDialog.Save"),
                 CloseButtonText = AppLanguage.Get("Common.Cancel"),
                 DefaultButton = ContentDialogButton.Primary
             };
+
+            void ApplyDialogThemeBrushes()
+            {
+                Brush? muted = UiHelpers.GetThemeBrush(dialog, "TextFillColorSecondaryBrush");
+                emptyHint.Foreground = muted;
+                status.Foreground = muted;
+            }
+
+            ApplyDialogThemeBrushes();
+            dialog.ActualThemeChanged += (_, _) => ApplyDialogThemeBrushes();
 
             dialog.PrimaryButtonClick += (_, args) =>
             {

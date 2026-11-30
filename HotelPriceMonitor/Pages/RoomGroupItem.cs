@@ -13,22 +13,31 @@ using System.Threading.Tasks;
 namespace HotelPriceMonitor.Pages;
 
 /// <summary>房型卡片的数据源：一个房型名 + 若干价格方案，供房型卡片 DataTemplate 绑定。</summary>
-public sealed class RoomGroupItem
+public sealed class RoomGroupItem : INotifyPropertyChanged
 {
     private readonly List<string> _imageUrls;
     private readonly TaskCompletionSource _firstImageReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _loadedImageCount;
+    private int _currentImageIndex = 1;
+    private bool _isAvailabilityWatched;
 
-    public RoomGroupItem(string name, IReadOnlyList<RoomOfferItem> offers)
+    public RoomGroupItem(string name, IReadOnlyList<RoomOfferItem> offers, string availabilityKey = "")
     {
         Name = name;
         Offers = offers;
+        AvailabilityKey = availabilityKey;
+        IsSoldOut = offers.Count > 0 && offers.All(offer => offer.IsSoldOut);
         OfferHeader = AppLanguage.Format("Price.OfferOptions", offers.Count);
-        Summary = FirstNonEmpty(offers, offer => offer.Details);
-        Price = FirstNonEmpty(offers, offer => offer.Price);
+        Summary = BuildRoomSpecsSummary(offers);
+        Price = FirstAvailablePriceOrFirst(offers);
+        HasPriceRange = ComputeHasPriceRange(offers);
+        PriceFromText = AppLanguage.Get("Price.FromSuffix");
+        SoldOutTagText = AppLanguage.Get("Price.SoldOutTag");
         Images = new ObservableCollection<ImageSource>();
+        RefreshAvailabilityButtonState();
 
         _imageUrls = GetImageUrls(offers);
+        RefreshImageCounterText();
         if (_imageUrls.Count == 0)
         {
             _firstImageReady.TrySetResult();
@@ -78,7 +87,101 @@ public sealed class RoomGroupItem
 
     public string Price { get; }
 
+    public string PriceFromText { get; }
+
+    public bool HasPriceRange { get; }
+
     public string OfferHeader { get; }
+
+    public string AvailabilityKey { get; }
+
+    public bool IsSoldOut { get; }
+
+    public string SoldOutTagText { get; }
+
+    public Microsoft.UI.Xaml.Visibility SummaryVisibility =>
+        string.IsNullOrWhiteSpace(Summary)
+            ? Microsoft.UI.Xaml.Visibility.Collapsed
+            : Microsoft.UI.Xaml.Visibility.Visible;
+
+    public Microsoft.UI.Xaml.Visibility SoldOutVisibility =>
+        IsSoldOut ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+
+    private bool HasValidPrice =>
+        !string.IsNullOrWhiteSpace(Price) && Price != AppLanguage.Get("Price.PriceUnavailable");
+
+    public Microsoft.UI.Xaml.Visibility InStockPriceVisibility =>
+        !IsSoldOut && HasValidPrice
+            ? Microsoft.UI.Xaml.Visibility.Visible
+            : Microsoft.UI.Xaml.Visibility.Collapsed;
+
+    public Microsoft.UI.Xaml.Visibility SoldOutPriceVisibility =>
+        IsSoldOut && HasValidPrice
+            ? Microsoft.UI.Xaml.Visibility.Visible
+            : Microsoft.UI.Xaml.Visibility.Collapsed;
+
+    public Microsoft.UI.Xaml.Visibility PriceFromVisibility =>
+        HasValidPrice && HasPriceRange
+            ? Microsoft.UI.Xaml.Visibility.Visible
+            : Microsoft.UI.Xaml.Visibility.Collapsed;
+
+    public Microsoft.UI.Xaml.Visibility EmptyImageVisibility =>
+        _imageUrls.Count == 0
+            ? Microsoft.UI.Xaml.Visibility.Visible
+            : Microsoft.UI.Xaml.Visibility.Collapsed;
+
+    public Microsoft.UI.Xaml.Visibility ImageCounterVisibility =>
+        _imageUrls.Count > 1
+            ? Microsoft.UI.Xaml.Visibility.Visible
+            : Microsoft.UI.Xaml.Visibility.Collapsed;
+
+    public string ImageCounterText { get; private set; } = "";
+
+    public void SetCurrentImageIndex(int oneBasedIndex)
+    {
+        if (_imageUrls.Count <= 1) return;
+        int clamped = Math.Clamp(oneBasedIndex, 1, _imageUrls.Count);
+        if (_currentImageIndex == clamped) return;
+
+        _currentImageIndex = clamped;
+        RefreshImageCounterText();
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ImageCounterText)));
+    }
+
+    private void RefreshImageCounterText()
+    {
+        ImageCounterText = _imageUrls.Count > 1
+            ? $"{Math.Clamp(_currentImageIndex, 1, _imageUrls.Count)}/{_imageUrls.Count}"
+            : "";
+    }
+
+    public string AvailabilityButtonText { get; private set; } = "";
+
+    public string AvailabilityButtonGlyph { get; private set; } = "\uE710";
+
+    public bool IsAvailabilityButtonEnabled { get; private set; } = true;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public void SetAvailabilityWatched(bool watched)
+    {
+        if (_isAvailabilityWatched == watched) return;
+
+        _isAvailabilityWatched = watched;
+        RefreshAvailabilityButtonState();
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AvailabilityButtonText)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AvailabilityButtonGlyph)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsAvailabilityButtonEnabled)));
+    }
+
+    private void RefreshAvailabilityButtonState()
+    {
+        AvailabilityButtonText = AppLanguage.Get(_isAvailabilityWatched
+            ? "Price.AvailabilityAlertAdded"
+            : "Price.AvailabilityAlertButton");
+        AvailabilityButtonGlyph = _isAvailabilityWatched ? "\uE73E" : "\uE710";
+        IsAvailabilityButtonEnabled = !_isAvailabilityWatched;
+    }
 
     public ObservableCollection<ImageSource> Images { get; }
 
@@ -147,6 +250,72 @@ public sealed class RoomGroupItem
     private static string FirstNonEmpty(IReadOnlyList<RoomOfferItem> offers, Func<RoomOfferItem, string> selector) =>
         offers.Select(selector).FirstOrDefault(value => !string.IsNullOrWhiteSpace(value)) ?? "";
 
+    private static readonly string[] OfferPolicyMarkers =
+    [
+        "在线付", "到店付", "预付", "现付", "担保", "押金",
+        "早餐", "含早", "无早", "不含早",
+        "取消", "等待确认", "立即确认", "代理", "特惠", "闪住"
+    ];
+
+    /// <summary>
+    /// 从方案详情中仅提炼房型本身的物理规格（入住人数、床型、面积、窗景等），
+    /// 避免把单条方案的取消/担保/确认时长长句截断堆在卡片主区。
+    /// </summary>
+    private static string BuildRoomSpecsSummary(IReadOnlyList<RoomOfferItem> offers)
+    {
+        string raw = FirstNonEmpty(offers, offer => offer.Details);
+        if (string.IsNullOrWhiteSpace(raw)) return "";
+
+        var specs = new List<string>(4);
+        string[] parts = raw.Split('·', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (string part in parts)
+        {
+            if (part.Contains('：') || part.Contains(':')) continue;
+            if (Array.Exists(OfferPolicyMarkers, marker => part.Contains(marker, StringComparison.Ordinal)))
+                continue;
+            if (specs.Exists(existing => string.Equals(existing, part, StringComparison.Ordinal)))
+                continue;
+
+            specs.Add(part);
+            if (specs.Count >= 4) break;
+        }
+
+        return specs.Count > 0 ? string.Join(" · ", specs) : "";
+    }
+
+    private static bool ComputeHasPriceRange(IReadOnlyList<RoomOfferItem> offers)
+    {
+        double? firstPrice = null;
+        IEnumerable<RoomOfferItem> candidates = offers.Any(o => !o.IsSoldOut)
+            ? offers.Where(o => !o.IsSoldOut)
+            : offers;
+
+        foreach (RoomOfferItem offer in candidates)
+        {
+            double parsed = WatchedRoomStore.ParsePrice(offer.Price);
+            if (parsed <= 0) continue;
+
+            if (firstPrice is null)
+                firstPrice = parsed;
+            else if (Math.Abs(parsed - firstPrice.Value) >= 0.01)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static string FirstAvailablePriceOrFirst(IReadOnlyList<RoomOfferItem> offers)
+    {
+        string unavailable = AppLanguage.Get("Price.PriceUnavailable");
+        return offers.Where(o => !o.IsSoldOut && !string.IsNullOrWhiteSpace(o.Price) && o.Price != unavailable)
+                     .Select(o => o.Price)
+                     .FirstOrDefault()
+               ?? offers.Where(o => !string.IsNullOrWhiteSpace(o.Price) && o.Price != unavailable)
+                        .Select(o => o.Price)
+                        .FirstOrDefault()
+               ?? "";
+    }
+
     /// <summary>有界 LRU 图片缓存：避免查询多家酒店后解码图片无限增长。</summary>
     private const int MaxCachedImages = 120;
     private static readonly Dictionary<string, (BitmapImage Image, LinkedListNode<string> Node)> ImageCache = new(StringComparer.Ordinal);
@@ -195,6 +364,8 @@ public sealed class RoomOfferItem : INotifyPropertyChanged
         RefreshState();
     }
 
+    public bool IsSoldOut => Room.IsSoldOut;
+
     public HotelRoom Room { get; }
 
     public string Details { get; }
@@ -223,6 +394,13 @@ public sealed class RoomOfferItem : INotifyPropertyChanged
 
     private void RefreshState()
     {
+        if (IsSoldOut)
+        {
+            ButtonText = AppLanguage.Get("Price.SoldOutTag");
+            IsEnabled = false;
+            return;
+        }
+
         ButtonText = AppLanguage.Get(_isWatched ? "Price.AddedToMonitor" : "Price.AddToMonitor");
         IsEnabled = !_isWatched;
     }

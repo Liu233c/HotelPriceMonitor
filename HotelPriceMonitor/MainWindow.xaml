@@ -84,8 +84,8 @@
                        Margin="0,12,24,0"
                        HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
 
-        <!-- 首次启动引导 -->
-        <TeachingTip x:Name="OnboardingTip" IsOpen="False" IsLightDismissEnabled="False"
+        <!-- 首次启动引导（按需懒加载，非首启不占用首帧实例化开销） -->
+        <TeachingTip x:Name="OnboardingTip" x:Load="False" IsOpen="False" IsLightDismissEnabled="False"
                      PreferredPlacement="Bottom"
                      ActionButtonClick="OnboardingTip_ActionButtonClick"
                      CloseButtonClick="OnboardingTip_CloseButtonClick" />

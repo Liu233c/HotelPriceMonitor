@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <script>
+    try {
+      const s = localStorage.getItem("color-scheme");
+      if (s === "light" || s === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = s;
+      }
+    } catch (e) {}
+  </script>
+  <title>携程酒店价格监控 · HotelPriceMonitor</title>
+  <meta name="description" content="HotelPriceMonitor（携程酒店价格监控）：面向 Windows 10 / 11 的本地携程酒店房价查询、连续动画价格走势记录、多账号比价与降价提醒工具。" />
+  <link rel="icon" href="./favicon.ico" />
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module" src="/src/entries/home.ts"></script>
+</body>
+</html>

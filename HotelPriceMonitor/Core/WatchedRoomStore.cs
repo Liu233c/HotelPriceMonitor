@@ -8,21 +8,27 @@ using System.Text.Json;
 
 namespace HotelPriceMonitor.Core;
 
-/// <summary>一条价格采样：查询时间 + 价格。</summary>
+/// <summary>一条价格或有房状态采样：查询时间 + 价格 + 是否有房。</summary>
 public sealed class PriceSample
 {
     public DateTimeOffset Timestamp { get; set; }
 
     public double Price { get; set; }
 
-    /// <summary>这条采样是否触发过价格提醒（历史记录页的“是否推送”列）。</summary>
+    /// <summary>这条采样是否触发过提醒（历史记录页的“是否推送”列）。</summary>
     public bool Pushed { get; set; }
+
+    /// <summary>该次采样时房型是否可订；未显式写入的旧价格记录默认视为可订。</summary>
+    public bool IsAvailable { get; set; } = true;
 }
 
 /// <summary>已添加的房型（可持久化）。</summary>
 public sealed class WatchedRoomRecord
 {
     public string Key { get; set; } = "";
+
+    /// <summary>是否为售空房型“有房提醒”模式（false = 常规价格监控）。</summary>
+    public bool IsAvailabilityAlert { get; set; }
 
     public string HotelId { get; set; } = "";
 
@@ -174,7 +180,64 @@ internal static class WatchedRoomStore
 
             double price = ParsePrice(room.Price);
             if (price > 0)
-                record.Samples.Add(new PriceSample { Timestamp = record.AddedAt, Price = price });
+                record.Samples.Add(new PriceSample { Timestamp = record.AddedAt, Price = price, IsAvailable = true });
+
+            _rooms.Add(record);
+            SaveLocked();
+            return record;
+        }
+    }
+
+    /// <summary>加入一个售空房型的“有房提醒”监控（按房型名称维度去重，方便任意套餐恢复可订即提醒）。</summary>
+    public static WatchedRoomRecord AddAvailabilityAlert(
+        string roomName,
+        string details,
+        string imageUrl,
+        string hotelId,
+        string hotelName,
+        DateTime checkIn,
+        DateTime checkOut)
+    {
+        string normalizedHotelId = hotelId.Trim();
+        string normalizedHotelName = hotelName.Trim();
+        string stayIn = checkIn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        string stayOut = checkOut.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        string key = AvailabilityRoomKey(normalizedHotelId, stayIn, stayOut, roomName);
+
+        lock (Gate)
+        {
+            WatchedRoomRecord? existing = _rooms.FirstOrDefault(item => string.Equals(item.Key, key, StringComparison.Ordinal));
+            if (existing is not null)
+            {
+                bool changed = false;
+                if (existing.HotelName.Length == 0 && normalizedHotelName.Length > 0)
+                {
+                    existing.HotelName = normalizedHotelName;
+                    changed = true;
+                }
+                if (changed) SaveLocked();
+                return existing;
+            }
+
+            DateTimeOffset now = DateTimeOffset.Now;
+            var record = new WatchedRoomRecord
+            {
+                Key = key,
+                IsAvailabilityAlert = true,
+                HotelId = normalizedHotelId,
+                HotelName = normalizedHotelName,
+                Name = roomName,
+                Details = details,
+                ImageUrl = imageUrl,
+                Price = "",
+                AddedAt = now,
+                CheckIn = stayIn,
+                CheckOut = stayOut,
+                Samples = new List<PriceSample>
+                {
+                    new() { Timestamp = now, Price = 0, IsAvailable = false }
+                }
+            };
 
             _rooms.Add(record);
             SaveLocked();
@@ -191,6 +254,112 @@ internal static class WatchedRoomStore
 
             SaveLocked();
             return true;
+        }
+    }
+
+    /// <summary>
+    /// 将“有房提醒”记录转换为常规价格监控（若同日期同方案的价格监控已存在则合并并移除旧提醒）。
+    /// </summary>
+    public static (WatchedRoomRecord ActiveRecord, bool MergedIntoExisting) ConvertToPriceMonitor(
+        WatchedRoomRecord record,
+        HotelRoom availableOffer)
+    {
+        lock (Gate)
+        {
+            string targetKey = RoomKey(record.HotelId, record.CheckIn, record.CheckOut, availableOffer.Name, availableOffer.Details);
+            WatchedRoomRecord? existing = _rooms.FirstOrDefault(item =>
+                !ReferenceEquals(item, record) &&
+                string.Equals(item.Key, targetKey, StringComparison.Ordinal));
+
+            double parsedPrice = ParsePrice(availableOffer.Price);
+            DateTimeOffset now = DateTimeOffset.Now;
+
+            if (existing is not null)
+            {
+                existing.Price = availableOffer.Price;
+                if (!string.IsNullOrWhiteSpace(availableOffer.ImageUrl) && existing.ImageUrl.Length == 0)
+                    existing.ImageUrl = availableOffer.ImageUrl;
+                if (AppSettings.RecordHistory && parsedPrice > 0)
+                    AddSample(existing, availableOffer.Price, now);
+
+                _rooms.Remove(record);
+                SaveLocked();
+                return (existing, true);
+            }
+
+            record.IsAvailabilityAlert = false;
+            record.Name = availableOffer.Name;
+            record.Details = availableOffer.Details;
+            if (!string.IsNullOrWhiteSpace(availableOffer.ImageUrl))
+                record.ImageUrl = availableOffer.ImageUrl;
+            record.Price = availableOffer.Price;
+            record.ExpectedPrice = 0;
+            record.LastNotifiedPrice = 0;
+            record.Key = targetKey;
+            record.Samples ??= new List<PriceSample>();
+
+            if (parsedPrice > 0)
+            {
+                PriceSample? latest = record.Samples.Count > 0 ? record.Samples[^1] : null;
+                bool alreadyHasLatestPrice = latest is not null &&
+                                             latest.IsAvailable &&
+                                             Math.Abs(latest.Price - parsedPrice) < 0.01;
+                if (!alreadyHasLatestPrice && (AppSettings.RecordHistory || record.Samples.All(s => s.Price <= 0)))
+                {
+                    record.Samples.Add(new PriceSample { Timestamp = now, Price = parsedPrice, IsAvailable = true });
+                    if (record.Samples.Count > MaxSamplesPerRoom)
+                        record.Samples.RemoveRange(0, record.Samples.Count - MaxSamplesPerRoom);
+                }
+            }
+
+            SaveLocked();
+            return (record, false);
+        }
+    }
+
+    /// <summary>
+    /// 将无房的常规价格监控记录转换为“有房提醒”（若同日期同房型的有房提醒已存在则合并并移除旧监控）。
+    /// </summary>
+    public static (WatchedRoomRecord ActiveRecord, bool MergedIntoExisting) ConvertToAvailabilityAlert(
+        WatchedRoomRecord record)
+    {
+        lock (Gate)
+        {
+            string targetKey = AvailabilityRoomKey(record.HotelId, record.CheckIn, record.CheckOut, record.Name);
+            WatchedRoomRecord? existing = _rooms.FirstOrDefault(item =>
+                !ReferenceEquals(item, record) &&
+                string.Equals(item.Key, targetKey, StringComparison.Ordinal));
+
+            DateTimeOffset now = DateTimeOffset.Now;
+
+            if (existing is not null)
+            {
+                existing.Price = "";
+                existing.LastNotifiedPrice = 0;
+                if (AppSettings.RecordHistory || existing.Samples.Count == 0)
+                    AddAvailabilitySample(existing, isAvailable: false, "", now);
+
+                _rooms.Remove(record);
+                SaveLocked();
+                return (existing, true);
+            }
+
+            record.IsAvailabilityAlert = true;
+            record.Price = "";
+            record.ExpectedPrice = 0;
+            record.LastNotifiedPrice = 0;
+            record.Key = targetKey;
+            record.Samples ??= new List<PriceSample>();
+
+            if (AppSettings.RecordHistory || record.Samples.Count == 0)
+            {
+                record.Samples.Add(new PriceSample { Timestamp = now, Price = 0, IsAvailable = false });
+                if (record.Samples.Count > MaxSamplesPerRoom)
+                    record.Samples.RemoveRange(0, record.Samples.Count - MaxSamplesPerRoom);
+            }
+
+            SaveLocked();
+            return (record, false);
         }
     }
 
@@ -235,7 +404,31 @@ internal static class WatchedRoomStore
         {
             record.Price = priceText;
             record.Samples ??= new List<PriceSample>();
-            var sample = new PriceSample { Timestamp = timestamp, Price = price };
+            var sample = new PriceSample { Timestamp = timestamp, Price = price, IsAvailable = true };
+            record.Samples.Add(sample);
+
+            if (record.Samples.Count > MaxSamplesPerRoom)
+                record.Samples.RemoveRange(0, record.Samples.Count - MaxSamplesPerRoom);
+
+            return sample;
+        }
+    }
+
+    /// <summary>记录一次有房提醒房型的状态采样（可订/售空）。</summary>
+    public static PriceSample AddAvailabilitySample(WatchedRoomRecord record, bool isAvailable, string priceText, DateTimeOffset timestamp)
+    {
+        double price = isAvailable ? ParsePrice(priceText) : 0;
+
+        lock (Gate)
+        {
+            record.Price = isAvailable ? priceText : "";
+            record.Samples ??= new List<PriceSample>();
+            var sample = new PriceSample
+            {
+                Timestamp = timestamp,
+                Price = price,
+                IsAvailable = isAvailable
+            };
             record.Samples.Add(sample);
 
             if (record.Samples.Count > MaxSamplesPerRoom)
@@ -287,10 +480,15 @@ internal static class WatchedRoomStore
         RoomKey(hotelId, checkIn, checkOut, room.Name, room.Details);
 
     public static string RoomKey(WatchedRoomRecord record) =>
-        RoomKey(record.HotelId, record.CheckIn, record.CheckOut, record.Name, record.Details);
+        record.IsAvailabilityAlert
+            ? AvailabilityRoomKey(record.HotelId, record.CheckIn, record.CheckOut, record.Name)
+            : RoomKey(record.HotelId, record.CheckIn, record.CheckOut, record.Name, record.Details);
 
     public static string RoomKey(string hotelId, string checkIn, string checkOut, string name, string details) =>
         $"{hotelId.Trim()}\n{checkIn.Trim()}\n{checkOut.Trim()}\n{name}\n{details}";
+
+    public static string AvailabilityRoomKey(string hotelId, string checkIn, string checkOut, string name) =>
+        $"{hotelId.Trim()}\n{checkIn.Trim()}\n{checkOut.Trim()}\n{name}\n__AVAILABILITY__";
 
     /// <summary>从“¥1,283”之类的文本里取出数值（栈上零分配解析）。</summary>
     public static double ParsePrice(string? priceText)

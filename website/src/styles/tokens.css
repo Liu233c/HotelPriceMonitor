@@ -1,0 +1,246 @@
+/* ==========================================================================
+   HotelPriceMonitor · Modern Fluent 2 Design Tokens & Base Styles
+   Unscoped top-level rules for :root, color-scheme, @starting-style, dialogs
+   ========================================================================== */
+
+:root {
+  color-scheme: light dark;
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  /* Surfaces */
+  --bg-canvas: light-dark(#f4f7fb, #0b0e14);
+  --bg-subtle: light-dark(#eaf0f8, #121722);
+  --bg-surface: light-dark(rgba(255, 255, 255, 0.88), rgba(22, 27, 37, 0.84));
+  --bg-surface-solid: light-dark(#ffffff, #151a24);
+  --bg-surface-hover: light-dark(#f8fafd, #1c2331);
+  --bg-glass: light-dark(rgba(244, 247, 251, 0.78), rgba(11, 14, 20, 0.78));
+
+  /* Typography */
+  --ink-primary: light-dark(#0f172a, #eef2f8);
+  --ink-secondary: light-dark(#475569, #9aa6ba);
+  --ink-tertiary: light-dark(#64748b, #738096);
+
+  /* Borders */
+  --border-subtle: light-dark(rgba(15, 23, 42, 0.08), rgba(255, 255, 255, 0.09));
+  --border-strong: light-dark(rgba(15, 23, 42, 0.16), rgba(255, 255, 255, 0.16));
+
+  /* Fluent Brand Accent */
+  --accent: light-dark(#0067c0, #60cdff);
+  --accent-hover: light-dark(#005a9e, #85d8ff);
+  --accent-soft: light-dark(rgba(0, 103, 192, 0.1), rgba(96, 205, 255, 0.14));
+  --accent-ink: light-dark(#ffffff, #061420);
+
+  /* Success Badge (matching app's Reached / Active badge) */
+  --success-bg: light-dark(#dff6dd, #25331d);
+  --success-ink: light-dark(#0f7b0f, #6ccb5f);
+  --success-border: light-dark(rgba(15, 123, 15, 0.16), rgba(108, 203, 95, 0.24));
+
+  /* Warning / Highlight */
+  --warn-bg: light-dark(#fff4ce, #332912);
+  --warn-ink: light-dark(#8a5300, #ffd166);
+
+  /* Code surface */
+  --code-bg: light-dark(#edf2f8, #1c2230);
+
+  /* Elevation */
+  --shadow-sm: light-dark(
+    0 1px 2px rgba(15, 23, 42, 0.05),
+    0 1px 2px rgba(0, 0, 0, 0.35)
+  );
+  --shadow-md: light-dark(
+    0 10px 30px -10px rgba(15, 23, 42, 0.12),
+    0 12px 32px -12px rgba(0, 0, 0, 0.55)
+  );
+  --shadow-lg: light-dark(
+    0 24px 60px -18px rgba(15, 23, 42, 0.18),
+    0 28px 70px -20px rgba(0, 0, 0, 0.72)
+  );
+
+  /* Radii & Spacing */
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+  --container-max: 1160px;
+
+  --font-sans: "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "Cascadia Code", "JetBrains Mono", Consolas, ui-monospace, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 5.5rem;
+  font-family: var(--font-sans);
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  margin: 0;
+  min-block-size: 100dvh;
+  background-color: var(--bg-canvas);
+  background-image:
+    radial-gradient(60rem 36rem at 12% -8%, light-dark(rgba(0, 103, 192, 0.09), rgba(96, 205, 255, 0.09)), transparent 65%),
+    radial-gradient(50rem 32rem at 92% 4%, light-dark(rgba(15, 123, 15, 0.055), rgba(108, 203, 95, 0.06)), transparent 60%);
+  background-attachment: fixed;
+  color: var(--ink-primary);
+  line-height: 1.65;
+}
+
+img {
+  max-inline-size: 100%;
+  display: block;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+a:hover {
+  color: var(--accent-hover);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.container {
+  inline-size: min(var(--container-max), calc(100% - 2rem));
+  margin-inline: auto;
+}
+
+/* Theme toggle icon visibility driven purely by CSS + meta/media (no FOUC, zero JS mismatch) */
+.theme-toggle .icon-sun {
+  display: none;
+}
+.theme-toggle .icon-moon {
+  display: inline-flex;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-toggle .icon-sun {
+    display: inline-flex;
+  }
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-toggle .icon-moon {
+    display: none;
+  }
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-toggle .icon-sun {
+  display: inline-flex;
+}
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-toggle .icon-moon {
+  display: none;
+}
+
+/* Native Modal Dialog scroll containment (mandatory per modern-web-guidance `dialog`) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: light-dark(rgba(15, 23, 42, 0.52), rgba(0, 0, 0, 0.72));
+  backdrop-filter: blur(8px);
+}
+
+/* Native Popover polyfill compatibility (per modern-web-guidance `navbar`) */
+@supports not selector(:popover-open) {
+  [popover]:not(.\:popover-open) {
+    display: none;
+  }
+}
+
+/* Native <details> Accordion smooth intrinsic animation (per modern-web-guidance `accordion`) */
+details.faq-item::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+details.faq-item:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  details.faq-item::details-content {
+    transition: block-size, content-visibility, display;
+    transition-duration: 0.3s;
+    transition-timing-function: ease-in-out;
+    transition-behavior: allow-discrete;
+  }
+}
+
+/* Smooth modal entry/exit with @starting-style (top-level / unscoped) */
+dialog.lightbox-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  opacity: 1;
+  scale: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.lightbox-dialog {
+    opacity: 0;
+    scale: 0.96;
+    transition: opacity 0.22s ease-out, scale 0.22s ease-out, display 0.22s, overlay 0.22s;
+    transition-behavior: allow-discrete;
+  }
+
+  dialog.lightbox-dialog[open] {
+    @starting-style {
+      opacity: 0;
+      scale: 0.96;
+    }
+  }
+}
+
+@media (forced-colors: active) {
+  .site-header,
+  .card,
+  .btn,
+  .nav-link[aria-current="page"] {
+    border: 1px solid CanvasText;
+  }
+}

@@ -7,7 +7,7 @@
     <AssemblyName>HotelPriceMonitor</AssemblyName>
     <AppxPackageName>HotelPriceMonitor</AppxPackageName>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
-    <Version>1.3.0</Version>
+    <Version>1.3.1</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
     <Platforms>x86;x64;ARM64</Platforms>
@@ -172,13 +172,20 @@
     </ItemGroup>
   </Target>
 
-  <!-- MSIX 打包时同步剔除非 en-US / zh-CN 的多语言 .mui 及任何残留 AI/ML 文件，直接从 AppxPackagePayload 项集移除 -->
-  <Target Name="StripUnusedPayloadFromMsix" AfterTargets="_ComputeAppxPackagePayload" BeforeTargets="_GenerateAppxPackage" Condition="'$(PackageBuild)' == 'true'">
+  <!-- MSIX 打包（含侧载与 StoreUpload）时同步剔除非 en-US / zh-CN 的多语言 .mui 及任何残留 AI/ML 文件 -->
+  <Target Name="StripUnusedPayloadFromMsix"
+          AfterTargets="_ComputeAppxPackagePayload"
+          BeforeTargets="_GenerateAppxPackage;_GenerateAppxPackageRecipe;_GenerateAppxUploadPackageRecipe"
+          Condition="'$(PackageBuild)' == 'true'">
     <ItemGroup>
       <AppxPackagePayload Remove="@(AppxPackagePayload)"
-                          Condition="'%(Extension)' == '.mui' and !$([System.String]::Copy('%(TargetPath)').StartsWith('en-US\', System.StringComparison.OrdinalIgnoreCase)) and !$([System.String]::Copy('%(TargetPath)').StartsWith('zh-CN\', System.StringComparison.OrdinalIgnoreCase))" />
+                          Condition="'%(Extension)' == '.mui' and !$([System.String]::Copy('%(TargetPath)').StartsWith('en-US\', System.StringComparison.OrdinalIgnoreCase)) and !$([System.String]::Copy('%(TargetPath)').StartsWith('zh-CN\', System.StringComparison.OrdinalIgnoreCase)) and !$([System.String]::Copy('%(TargetPath)').StartsWith('en-US/', System.StringComparison.OrdinalIgnoreCase)) and !$([System.String]::Copy('%(TargetPath)').StartsWith('zh-CN/', System.StringComparison.OrdinalIgnoreCase))" />
       <AppxPackagePayload Remove="@(AppxPackagePayload)"
                           Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(Filename)%(Extension)', '^(onnxruntime|DirectML|NPUDetect|PerceptiveStreaming|Microsoft\.Asg\.SemanticIndex|Microsoft\.ML\.|Microsoft\.Windows\.AI|Microsoft\.Windows\.Internal\.AI|Microsoft\.Windows\.Search|Microsoft\.Windows\.SemanticSearch|Microsoft\.Windows\.Vision|Microsoft\.Windows\.Workloads|Microsoft\.Windows\.Private\.Workloads|workloads)', System.Text.RegularExpressions.RegexOptions.IgnoreCase))" />
+      <AppxUploadPackagePayload Remove="@(AppxUploadPackagePayload)"
+                                Condition="'%(Extension)' == '.mui' and !$([System.String]::Copy('%(TargetPath)').StartsWith('en-US\', System.StringComparison.OrdinalIgnoreCase)) and !$([System.String]::Copy('%(TargetPath)').StartsWith('zh-CN\', System.StringComparison.OrdinalIgnoreCase)) and !$([System.String]::Copy('%(TargetPath)').StartsWith('en-US/', System.StringComparison.OrdinalIgnoreCase)) and !$([System.String]::Copy('%(TargetPath)').StartsWith('zh-CN/', System.StringComparison.OrdinalIgnoreCase))" />
+      <AppxUploadPackagePayload Remove="@(AppxUploadPackagePayload)"
+                                Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(Filename)%(Extension)', '^(onnxruntime|DirectML|NPUDetect|PerceptiveStreaming|Microsoft\.Asg\.SemanticIndex|Microsoft\.ML\.|Microsoft\.Windows\.AI|Microsoft\.Windows\.Internal\.AI|Microsoft\.Windows\.Search|Microsoft\.Windows\.SemanticSearch|Microsoft\.Windows\.Vision|Microsoft\.Windows\.Workloads|Microsoft\.Windows\.Private\.Workloads|workloads)', System.Text.RegularExpressions.RegexOptions.IgnoreCase))" />
     </ItemGroup>
   </Target>
 

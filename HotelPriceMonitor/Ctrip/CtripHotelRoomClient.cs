@@ -13,6 +13,7 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using HotelPriceMonitor.Core;
 
 namespace HotelPriceMonitor.Ctrip;
 
@@ -23,15 +24,24 @@ internal static partial class CtripHotelRoomClient
     private const string ReferrerTemplate = "https://m.ctrip.com/webapp/hotels/xtaro/detail?hotelid={0}";
     private const int MaxTitleScanChars = 64 * 1024;
 
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(18);
     private static readonly SemaphoreSlim SessionGate = new(1, 1);
     private static bool _sessionInitialized;
 
-    /// <summary>两次房型查询之间至少间隔 2.5~3.1 秒（带随机抖动、单调时钟计时）：避免请求过密被携程限流。</summary>
-    private static readonly SemaphoreSlim RequestGate = new(1, 1);
-    private const int MinRequestGapMs = 2500;
-    private const int MaxRequestGapMs = 3100;
-    private static long _lastRequestTimestamp;
+    /// <summary>
+    /// 使用有界并发 + 错峰发包调度代替整段串行阻塞：不同酒店/日期分组可并发等待网络返回，
+    /// 发包间隔仅错开数百毫秒；仅当接口疑似触发限流（空结构）时才临时放宽间隔。
+    /// </summary>
+    private static readonly SemaphoreSlim ConcurrencyGate = new(4, 4);
+    private static readonly SemaphoreSlim PacingGate = new(1, 1);
+    private const int MinLaunchGapMs = 240;
+    private const int MaxLaunchGapMs = 420;
+    private const int MinProxyLaunchGapMs = 80;
+    private const int MaxProxyLaunchGapMs = 150;
+    private const int MinRateLimitedGapMs = 1100;
+    private const int MaxRateLimitedGapMs = 1500;
+    private static long _nextAllowedLaunchTicks;
+    private static long _rateLimitedUntilTicks;
 
     /// <summary>酒店 ID → 酒店名称缓存；非空结果长期缓存，失败空串仅缓存 5 分钟以便网络恢复后重试。</summary>
     private static readonly TimeSpan FailedNameCacheTtl = TimeSpan.FromMinutes(5);
@@ -132,23 +142,29 @@ internal static partial class CtripHotelRoomClient
     }
 
     public static async Task<IReadOnlyList<HotelRoom>> GetRoomsAsync(
-        string hotelId, DateTime checkIn, DateTime checkOut, CancellationToken cancellationToken = default)
+        string hotelId,
+        DateTime checkIn,
+        DateTime checkOut,
+        CancellationToken cancellationToken = default,
+        bool includeImages = true)
     {
         await EnsureSessionAsync(force: false, cancellationToken).ConfigureAwait(false);
 
-        // 串行化并限制频率：短时间连续查询会被携程限流，表现为返回空房型列表。
-        await RequestGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await ConcurrencyGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await WaitForRequestGapAsync(cancellationToken).ConfigureAwait(false);
+            await WaitForLaunchSlotAsync(cancellationToken).ConfigureAwait(false);
 
             (IReadOnlyList<HotelRoom> rooms, bool hasHotelData) =
-                await QueryRoomsAsync(hotelId, checkIn, checkOut, overrideCid: null, cancellationToken).ConfigureAwait(false);
+                await QueryRoomsAsync(hotelId, checkIn, checkOut, overrideCid: null, includeImages, cancellationToken).ConfigureAwait(false);
             if (rooms.Count > 0 || hasHotelData)
                 return rooms;
 
-            // 返回空结构（无 physicRoomMap/saleRoomMap）多为瞬时限流：
-            // 仅在未登录时刷新匿名 GUID Cookie 并重新预热；已登录时保留真实会话 GUID，仅更换临时 cid / x-traceID 重试一次。
+            // 命中瞬时限流（无 physicRoomMap/saleRoomMap）：临时拉长后续并发发包间隔，并在短延迟后重试一次。
+            Volatile.Write(
+                ref _rateLimitedUntilTicks,
+                Stopwatch.GetTimestamp() + (long)(20 * Stopwatch.Frequency));
+
             if (!CtripSession.IsSignedIn)
             {
                 CtripSession.CookieContainer.Add(new Cookie("GUID", Guid.NewGuid().ToString("N"), "/", ".ctrip.com"));
@@ -156,32 +172,56 @@ internal static partial class CtripHotelRoomClient
             }
             else
             {
-                await Task.Delay(RandomNumberGenerator.GetInt32(1200, 1801), cancellationToken).ConfigureAwait(false);
+                await Task.Delay(RandomNumberGenerator.GetInt32(700, 1101), cancellationToken).ConfigureAwait(false);
             }
 
             (IReadOnlyList<HotelRoom> retryRooms, _) =
-                await QueryRoomsAsync(hotelId, checkIn, checkOut, overrideCid: Guid.NewGuid().ToString("N"), cancellationToken).ConfigureAwait(false);
+                await QueryRoomsAsync(hotelId, checkIn, checkOut, overrideCid: Guid.NewGuid().ToString("N"), includeImages, cancellationToken).ConfigureAwait(false);
             return retryRooms;
         }
         finally
         {
-            _lastRequestTimestamp = Stopwatch.GetTimestamp();
-            RequestGate.Release();
+            ConcurrencyGate.Release();
         }
     }
 
-    private static async Task WaitForRequestGapAsync(CancellationToken cancellationToken)
+    private static async Task WaitForLaunchSlotAsync(CancellationToken cancellationToken)
     {
-        if (_lastRequestTimestamp == 0) return;
+        bool rateLimited = Stopwatch.GetTimestamp() < Volatile.Read(ref _rateLimitedUntilTicks);
+        bool multiProxy = ProxyPool.Enabled && ProxyPool.AvailableNodes().Count >= 2;
+        (int minGapMs, int maxGapMs) = rateLimited
+            ? (MinRateLimitedGapMs, MaxRateLimitedGapMs)
+            : multiProxy
+                ? (MinProxyLaunchGapMs, MaxProxyLaunchGapMs)
+                : (MinLaunchGapMs, MaxLaunchGapMs);
 
-        TimeSpan elapsed = Stopwatch.GetElapsedTime(_lastRequestTimestamp);
-        TimeSpan targetGap = TimeSpan.FromMilliseconds(RandomNumberGenerator.GetInt32(MinRequestGapMs, MaxRequestGapMs + 1));
-        if (elapsed < targetGap)
-            await Task.Delay(targetGap - elapsed, cancellationToken).ConfigureAwait(false);
+        long gapTicks = (long)(RandomNumberGenerator.GetInt32(minGapMs, maxGapMs + 1) * (Stopwatch.Frequency / 1000.0));
+        long slotTicks;
+
+        await PacingGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            long now = Stopwatch.GetTimestamp();
+            slotTicks = Math.Max(now, _nextAllowedLaunchTicks);
+            _nextAllowedLaunchTicks = slotTicks + gapTicks;
+        }
+        finally
+        {
+            PacingGate.Release();
+        }
+
+        long waitTicks = slotTicks - Stopwatch.GetTimestamp();
+        if (waitTicks > 0)
+            await Task.Delay(TimeSpan.FromSeconds(waitTicks / (double)Stopwatch.Frequency), cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<(IReadOnlyList<HotelRoom> Rooms, bool HasHotelData)> QueryRoomsAsync(
-        string hotelId, DateTime checkIn, DateTime checkOut, string? overrideCid, CancellationToken cancellationToken)
+        string hotelId,
+        DateTime checkIn,
+        DateTime checkOut,
+        string? overrideCid,
+        bool includeImages,
+        CancellationToken cancellationToken)
     {
         string? guid = CtripSession.CookieContainer.GetCookies(CtripSession.CookieUri)["GUID"]?.Value;
         byte[] requestBody = BuildRequestBody(hotelId, checkIn, checkOut, guid, overrideCid);
@@ -202,7 +242,7 @@ internal static partial class CtripHotelRoomClient
         }, cancellationToken).ConfigureAwait(false);
 
         using JsonDocument document = JsonDocument.Parse(bodyBytes);
-        return ParseRooms(document.RootElement);
+        return ParseRooms(document.RootElement, includeImages);
     }
 
     private static bool HasGuidCookie()
@@ -289,49 +329,65 @@ internal static partial class CtripHotelRoomClient
         return JsonSerializer.SerializeToUtf8Bytes(payload, CtripHotelJsonContext.Default.HotelRoomRequest);
     }
 
-    private static (List<HotelRoom> Rooms, bool HasHotelData) ParseRooms(JsonElement root)
+    private static (List<HotelRoom> Rooms, bool HasHotelData) ParseRooms(JsonElement root, bool includeImages)
     {
         EnsureSuccessfulStatus(root);
 
         if (!JsonHelpers.TryGet(root, "data", out JsonElement data))
             throw new InvalidOperationException("携程返回的数据中缺少 data 字段。");
 
-        Dictionary<string, IReadOnlyList<string>> picturesByRoomId = ReadPhysicalRoomPictures(data);
+        Dictionary<string, IReadOnlyList<string>>? picturesByRoomId = includeImages ? ReadPhysicalRoomPictures(data) : null;
+        bool hasPhysicalRooms = picturesByRoomId is not null
+            ? picturesByRoomId.Count > 0
+            : JsonHelpers.TryGet(data, "physicRoomMap", out JsonElement physicalRooms) &&
+              physicalRooms.ValueKind == JsonValueKind.Object &&
+              physicalRooms.EnumerateObject().MoveNext();
         var result = new List<HotelRoom>();
 
         bool hasSaleRooms = false;
         if (!JsonHelpers.TryGet(data, "saleRoomMap", out JsonElement saleRooms) || saleRooms.ValueKind != JsonValueKind.Object)
-            return (result, picturesByRoomId.Count > 0);
+            return (result, hasPhysicalRooms);
 
         foreach (JsonProperty item in saleRooms.EnumerateObject())
         {
             hasSaleRooms = true;
             JsonElement room = item.Value;
-            if (JsonHelpers.TryGet(room, "bookingStatusInfo", out JsonElement booking) &&
-                JsonHelpers.TryGet(booking, "isBooking", out JsonElement canBook) &&
-                canBook.ValueKind == JsonValueKind.False)
+            bool isSoldOut = JsonHelpers.TryGet(room, "bookingStatusInfo", out JsonElement booking) &&
+                             JsonHelpers.TryGet(booking, "isBooking", out JsonElement canBook) &&
+                             canBook.ValueKind == JsonValueKind.False;
+
+            string price = "";
+            if (JsonHelpers.TryGet(room, "price", out JsonElement priceInfo))
+            {
+                price = JsonHelpers.GetValue(priceInfo, "roomAvgPriceText");
+                if (price.Length == 0) price = JsonHelpers.GetValue(priceInfo, "roomPriceText");
+
+                string currency = JsonHelpers.GetValue(priceInfo, "priceCurrencyText");
+                if (price.Length > 0 && currency.Length > 0) price = currency + price;
+            }
+            else if (!isSoldOut)
+            {
                 continue;
+            }
 
-            if (!JsonHelpers.TryGet(room, "price", out JsonElement priceInfo)) continue;
+            IReadOnlyList<string> imageUrls = Array.Empty<string>();
+            if (picturesByRoomId is not null)
+            {
+                string physicalRoomId = JsonHelpers.GetValue(room, "physicalRoomId");
+                if (picturesByRoomId.TryGetValue(physicalRoomId, out IReadOnlyList<string>? foundImages))
+                    imageUrls = foundImages;
+            }
 
-            string physicalRoomId = JsonHelpers.GetValue(room, "physicalRoomId");
-            string price = JsonHelpers.GetValue(priceInfo, "roomAvgPriceText");
-            if (price.Length == 0) price = JsonHelpers.GetValue(priceInfo, "roomPriceText");
-
-            string currency = JsonHelpers.GetValue(priceInfo, "priceCurrencyText");
-            if (price.Length > 0 && currency.Length > 0) price = currency + price;
-
-            picturesByRoomId.TryGetValue(physicalRoomId, out IReadOnlyList<string>? imageUrls);
-            imageUrls ??= Array.Empty<string>();
             result.Add(new HotelRoom(
                 JsonHelpers.GetValue(room, "name"),
                 price,
                 imageUrls.Count > 0 ? imageUrls[0] : "",
                 GetRoomDetails(room),
-                imageUrls));
+                imageUrls,
+                isSoldOut));
         }
 
-        return (result, hasSaleRooms || picturesByRoomId.Count > 0);
+        return (result, hasSaleRooms || hasPhysicalRooms);
     }
 
     private static void EnsureSuccessfulStatus(JsonElement root)
@@ -490,7 +546,7 @@ internal static partial class CtripHotelRoomClient
     }
 }
 
-public sealed record HotelRoom(string Name, string Price, string ImageUrl, string Details, IReadOnlyList<string> ImageUrls);
+public sealed record HotelRoom(string Name, string Price, string ImageUrl, string Details, IReadOnlyList<string> ImageUrls, bool IsSoldOut = false);
 
 internal sealed class HotelRoomRequest
 {

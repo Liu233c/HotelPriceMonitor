@@ -46,19 +46,8 @@ internal static class PriceDropStore
         "HotelPriceMonitor",
         "price-drops.json");
 
-    private static readonly string DemoClearedPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "HotelPriceMonitor",
-        "price-drops-demo-cleared");
-
-    private static readonly string DemoSeededPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "HotelPriceMonitor",
-        "price-drops-demo-seeded");
-
     private static List<PriceDropRecord> _drops = new();
     private static bool _loaded;
-    private static bool _demoChecked;
 
     public static IReadOnlyList<PriceDropRecord> Drops
     {
@@ -67,7 +56,6 @@ internal static class PriceDropStore
             lock (Gate)
             {
                 EnsureLoadedLocked();
-                EnsureDemoLocked();
                 return _drops.ToArray();
             }
         }
@@ -79,9 +67,7 @@ internal static class PriceDropStore
         lock (Gate)
         {
             _loaded = false;
-            _demoChecked = false;
             EnsureLoadedLocked();
-            EnsureDemoLocked();
         }
     }
 
@@ -105,15 +91,6 @@ internal static class PriceDropStore
         {
             _drops.Clear();
             _loaded = true;
-            _demoChecked = true;
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(DemoClearedPath)!);
-                File.WriteAllText(DemoClearedPath, DateTimeOffset.Now.ToString("O"));
-            }
-            catch (Exception)
-            {
-            }
             SaveLocked();
         }
     }
@@ -124,54 +101,21 @@ internal static class PriceDropStore
         _loaded = true;
 
         var loaded = LocalJsonFile.Read(FilePath, AppJsonContext.Default.ListPriceDropRecord);
-        _drops = loaded is null
-            ? new List<PriceDropRecord>()
-            : loaded.OrderBy(item => item.Timestamp).TakeLast(MaxRecords).ToList();
-    }
-
-    private static void EnsureDemoLocked()
-    {
-        if (_demoChecked) return;
-        _demoChecked = true;
-        if (File.Exists(DemoClearedPath) || File.Exists(DemoSeededPath)) return;
-
-        string[] hotels =
+        if (loaded is null)
         {
-            "上海浦东丽思卡尔顿酒店", "上海和平饭店", "杭州西子湖四季酒店", "北京瑰丽酒店",
-            "三亚艾迪逊酒店", "广州文华东方酒店", "成都博舍", "苏州柏悦酒店"
-        };
-        string[] rooms =
-        {
-            "外滩江景双床房", "费尔蒙大床房", "湖景庭院房", "行政豪华客房",
-            "海景套房", "文华客房", "庭院套房", "柏悦客房"
-        };
-        double[] oldPrices = { 4732, 2988, 5800, 3600, 4680, 3200, 2880, 2600 };
-        double[] drops = { 350, 300, 600, 450, 580, 260, 220, 180 };
-
-        DateTimeOffset now = DateTimeOffset.Now;
-        for (int i = 0; i < hotels.Length; i++)
-        {
-            _drops.Add(new PriceDropRecord
-            {
-                HotelId = $"demo-{i + 1}",
-                HotelName = hotels[i],
-                RoomName = rooms[i],
-                OldPrice = oldPrices[i],
-                NewPrice = oldPrices[i] - drops[i],
-                Pushed = i % 3 != 1,
-                Timestamp = now.AddDays(-i).AddHours(-i)
-            });
+            _drops = new List<PriceDropRecord>();
+            return;
         }
 
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(DemoSeededPath)!);
-            File.WriteAllText(DemoSeededPath, DateTimeOffset.Now.ToString("O"));
-        }
-        catch (Exception)
-        {
-        }
-        SaveLocked();
+        _drops = loaded
+            .Where(item => !item.HotelId.StartsWith("demo-", StringComparison.Ordinal))
+            .OrderBy(item => item.Timestamp)
+            .TakeLast(MaxRecords)
+            .ToList();
+
+        // 若本地仍残留早期版本写入的示例记录，加载时自动清洗并回写。
+        if (_drops.Count != loaded.Count)
+            SaveLocked();
     }
 
     private static void SaveLocked() =>

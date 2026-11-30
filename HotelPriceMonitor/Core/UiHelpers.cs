@@ -5,11 +5,13 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
 using System;
 using System.Collections.Generic;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
 using Windows.UI.ViewManagement;
 
@@ -209,10 +211,29 @@ internal static class UiHelpers
         catch (Exception) { return true; }
     }
 
+    /// <summary>获取主窗口根容器配置的 RequestedTheme（未显式设置或无窗口时返回 Default）。</summary>
+    public static ElementTheme GetWindowRequestedTheme() =>
+        (Application.Current as App)?.MainWindow?.Content is FrameworkElement root
+            ? root.RequestedTheme
+            : ElementTheme.Default;
+
+    /// <summary>
+    /// 让挂载于 PopupRoot（RootGrid 外部）的 ContentDialog 同步主窗口配置的主题，
+    /// 避免浅色/深色设置与系统主题不一致时弹窗仍跟随系统主题。
+    /// </summary>
+    public static void SyncThemeWithWindow(FrameworkElement element)
+    {
+        ElementTheme windowTheme = GetWindowRequestedTheme();
+        if (element.RequestedTheme != windowTheme)
+            element.RequestedTheme = windowTheme;
+    }
+
     /// <summary>解析元素的实际有效主题，若仍为 Default 则回退到主窗口或应用全局主题。</summary>
     public static ElementTheme ResolveEffectiveTheme(FrameworkElement element)
     {
         ElementTheme theme = element.ActualTheme;
+        if (theme == ElementTheme.Default)
+            theme = element.RequestedTheme;
         if (theme == ElementTheme.Default && Application.Current is App app && app.MainWindow?.Content is FrameworkElement root)
             theme = root.ActualTheme;
         if (theme == ElementTheme.Default && Application.Current is not null)
@@ -232,6 +253,18 @@ internal static class UiHelpers
                 ? Windows.UI.Color.FromArgb(0xFF, 0x0F, 0x7B, 0x0F)
                 : Windows.UI.Color.FromArgb(0xFF, 0x6C, 0xCB, 0x5F)));
     }
+
+    /// <summary>按元素有效主题获取主文本颜色（与 WinUI TextFillColorPrimary 一致）。</summary>
+    public static Windows.UI.Color GetPrimaryTextColor(FrameworkElement element) =>
+        ResolveEffectiveTheme(element) == ElementTheme.Light
+            ? Windows.UI.Color.FromArgb(0xE4, 0x00, 0x00, 0x00)
+            : Windows.UI.Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF);
+
+    /// <summary>按元素有效主题获取次级文本/图标画刷（与 WinUI TextFillColorSecondary 一致），避免读取静态字典缓存时在浅色模式下拿到深色画刷。</summary>
+    public static SolidColorBrush GetSecondaryTextBrush(FrameworkElement element) =>
+        new(ResolveEffectiveTheme(element) == ElementTheme.Light
+            ? Windows.UI.Color.FromArgb(0x9E, 0x00, 0x00, 0x00)
+            : Windows.UI.Color.FromArgb(0xC5, 0xFF, 0xFF, 0xFF));
 
     /// <summary>
     /// 按元素实际主题（Light/Dark）递归检索应用资源及 MergedDictionaries 中的主题画刷，
@@ -369,6 +402,101 @@ internal static class UiHelpers
     }
 
     /// <summary>
+    /// 已有卡片时再次查询数据：从当前可见区域的卡片开始，播放柔和的纯纵向错峰轻降 + 淡出离场动画，
+    /// 并在动画收束后返回，便于随后平滑切换到 ProgressRing。
+    /// </summary>
+    public static async Task PlayStaggeredVerticalExitAsync(
+        Panel panel,
+        ScrollViewer? scrollViewer = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!IsSystemAnimationEnabled() || !panel.IsLoaded || panel.Children.Count == 0)
+            return;
+
+        var targets = new List<UIElement>(panel.Children.Count);
+        double viewportHeight = scrollViewer is { ViewportHeight: > 0 } ? scrollViewer.ViewportHeight : double.PositiveInfinity;
+        int firstVisibleIndex = -1;
+
+        for (int i = 0; i < panel.Children.Count; i++)
+        {
+            if (panel.Children[i] is not UIElement child || child.Visibility != Visibility.Visible)
+                continue;
+
+            if (firstVisibleIndex < 0 && scrollViewer is not null && !double.IsInfinity(viewportHeight))
+            {
+                try
+                {
+                    Windows.Foundation.Point topLeft = child.TransformToVisual(scrollViewer).TransformPoint(new Windows.Foundation.Point(0, 0));
+                    double bottom = topLeft.Y + child.ActualSize.Y;
+                    if (bottom >= -20 && topLeft.Y <= viewportHeight + 40)
+                        firstVisibleIndex = targets.Count;
+                }
+                catch (Exception)
+                {
+                    firstVisibleIndex = 0;
+                }
+            }
+
+            targets.Add(child);
+        }
+
+        if (targets.Count == 0)
+            return;
+
+        if (firstVisibleIndex < 0)
+            firstVisibleIndex = 0;
+
+        Visual panelVisual = ElementCompositionPreview.GetElementVisual(panel);
+        Compositor compositor = panelVisual.Compositor;
+
+        // 轻缓起步后柔和加速下沉离场，与从下往上减速叠入的入场曲线对称。
+        CubicBezierEasingFunction easeExit = compositor.CreateCubicBezierEasingFunction(
+            new Vector2(0.4f, 0.0f),
+            new Vector2(0.9f, 0.45f));
+
+        CubicBezierEasingFunction easeFade = compositor.CreateCubicBezierEasingFunction(
+            new Vector2(0.25f, 0.1f),
+            new Vector2(0.25f, 1.0f));
+
+        const int stepDelayMs = 26;
+        const int maxStaggerSteps = 4;
+        const int translateDurationMs = 210;
+        const int fadeDurationMs = 170;
+
+        int maxFinishMs = fadeDurationMs;
+        for (int i = 0; i < targets.Count; i++)
+        {
+            UIElement child = targets[i];
+            ElementCompositionPreview.SetIsTranslationEnabled(child, true);
+            Visual visual = ElementCompositionPreview.GetElementVisual(child);
+
+            int relativeStep = i >= firstVisibleIndex ? Math.Min(i - firstVisibleIndex, maxStaggerSteps) : 0;
+            int delayMs = relativeStep * stepDelayMs;
+
+            Vector3KeyFrameAnimation translate = compositor.CreateVector3KeyFrameAnimation();
+            translate.Target = "Translation";
+            translate.InsertExpressionKeyFrame(0f, "this.StartingValue");
+            translate.InsertKeyFrame(1f, new Vector3(0f, 28f, 0f), easeExit);
+            translate.Duration = TimeSpan.FromMilliseconds(translateDurationMs);
+            translate.DelayTime = TimeSpan.FromMilliseconds(delayMs);
+
+            ScalarKeyFrameAnimation fade = compositor.CreateScalarKeyFrameAnimation();
+            fade.Target = "Opacity";
+            fade.InsertExpressionKeyFrame(0f, "this.StartingValue");
+            fade.InsertKeyFrame(1f, 0f, easeFade);
+            fade.Duration = TimeSpan.FromMilliseconds(fadeDurationMs);
+            fade.DelayTime = TimeSpan.FromMilliseconds(delayMs);
+
+            visual.StartAnimation("Translation", translate);
+            visual.StartAnimation("Opacity", fade);
+
+            maxFinishMs = Math.Max(maxFinishMs, delayMs + translateDurationMs);
+        }
+
+        await Task.Delay(maxFinishMs, cancellationToken);
+    }
+
+    /// <summary>
     /// 为元素挂载 WinUI 3 原生 Composition Implicit Offset 动画，
     /// 当单双列切换或同列卡片展开/收起导致坐标变化时，在合成线程平滑滑向新位置。
     /// </summary>
@@ -454,6 +582,82 @@ internal static class UiHelpers
 
         visual.StartAnimation("Translation", translate);
         visual.StartAnimation("Opacity", fade);
+    }
+
+    /// <summary>预先将元素合成为透明下移起始态，供首帧揭幕时同步播放流畅入场动画。</summary>
+    public static void PrepareEntrance(UIElement element, float offsetY = 0f)
+    {
+        if (!IsSystemAnimationEnabled()) return;
+
+        Visual visual = ElementCompositionPreview.GetElementVisual(element);
+        visual.StopAnimation("Opacity");
+        visual.Opacity = 0f;
+        if (offsetY != 0f)
+        {
+            ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+            visual.StopAnimation("Translation");
+            visual.Properties.InsertVector3("Translation", new Vector3(0f, offsetY, 0f));
+        }
+    }
+
+    /// <summary>播放单元素 Composition 淡入与可选纵向轻缓上浮（Fluent 减速曲线），并保持静息值干净。</summary>
+    public static void PlayEntrance(UIElement element, float offsetY = 0f, int delayMs = 0, int durationMs = 280, int fadeDurationMs = 200)
+    {
+        Visual visual = ElementCompositionPreview.GetElementVisual(element);
+        if (!IsSystemAnimationEnabled())
+        {
+            visual.StopAnimation("Opacity");
+            visual.Opacity = 1f;
+            if (offsetY != 0f)
+            {
+                ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+                visual.StopAnimation("Translation");
+                visual.Properties.InsertVector3("Translation", Vector3.Zero);
+            }
+            return;
+        }
+
+        // 先恢复基础静息值，再由动画接管，确保动画完毕或中断后终态始终可交互。
+        visual.Opacity = 1f;
+        if (offsetY != 0f)
+        {
+            ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+            visual.Properties.InsertVector3("Translation", Vector3.Zero);
+        }
+
+        Compositor compositor = visual.Compositor;
+        CubicBezierEasingFunction easeOut = compositor.CreateCubicBezierEasingFunction(
+            new Vector2(0.16f, 1.0f),
+            new Vector2(0.30f, 1.0f));
+
+        TimeSpan delay = TimeSpan.FromMilliseconds(Math.Max(0, delayMs));
+
+        ScalarKeyFrameAnimation fade = compositor.CreateScalarKeyFrameAnimation();
+        fade.Target = "Opacity";
+        fade.InsertKeyFrame(0f, 0f);
+        fade.InsertKeyFrame(1f, 1f, easeOut);
+        fade.Duration = TimeSpan.FromMilliseconds(Math.Max(60, fadeDurationMs));
+        if (delayMs > 0)
+        {
+            fade.DelayTime = delay;
+            fade.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
+        }
+        visual.StartAnimation("Opacity", fade);
+
+        if (offsetY != 0f)
+        {
+            Vector3KeyFrameAnimation translate = compositor.CreateVector3KeyFrameAnimation();
+            translate.Target = "Translation";
+            translate.InsertKeyFrame(0f, new Vector3(0f, offsetY, 0f));
+            translate.InsertKeyFrame(1f, Vector3.Zero, easeOut);
+            translate.Duration = TimeSpan.FromMilliseconds(Math.Max(80, durationMs));
+            if (delayMs > 0)
+            {
+                translate.DelayTime = delay;
+                translate.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
+            }
+            visual.StartAnimation("Translation", translate);
+        }
     }
 
     /// <summary>
@@ -728,78 +932,21 @@ internal static class UiHelpers
         MouseBackCloseDialogs.TryGetValue(dialog, out _);
 
     /// <summary>
-    /// 以 WinUI 3 原生 UIElement 隐式过渡动画（Scale + Translation + Opacity）展示 ContentDialog。
-    /// 作用于模板内无 RenderTransform 的 DialogSpace（避免与 BackgroundElement 自带的 ScaleTransform 互斥），
-    /// 且全部通过 UIElement 属性驱动，确保弹窗内所有控件的命中测试（点击/输入）完全同步。
+    /// 以 WinUI 3 原生 Composition 缓动动画（Scale + Translation + Opacity）展示 ContentDialog，
+    /// 直接驱动整体卡片容器 BackgroundElement 与遮罩层 SmokeLayerBackground，
+    /// 并中和原生模板 1.05→1.0 的反向缩放冲突，保证入场整洁跟手且退场自然柔和。
     /// </summary>
     public static async Task<ContentDialogResult> ShowAnimatedDialogAsync(ContentDialog dialog, bool closeOnMouseBack = false)
     {
-        PointerEventHandler? mouseBackPressedHandler = null;
-        PointerEventHandler? mouseBackReleasedHandler = null;
+        if (dialog.RequestedTheme == ElementTheme.Default)
+            SyncThemeWithWindow(dialog);
+
+        (PointerEventHandler? pressed, PointerEventHandler? released) mouseBackHandlers = default;
         if (closeOnMouseBack)
-        {
-            MouseBackCloseDialogs.AddOrUpdate(dialog, new object());
-            mouseBackPressedHandler = (_, e) =>
-            {
-                if (e.GetCurrentPoint(dialog).Properties.PointerUpdateKind != PointerUpdateKind.XButton1Pressed)
-                    return;
-
-                if ((Application.Current as App)?.MainWindow is MainWindow mainWindow)
-                    mainWindow.NotifyXamlXButton1Pressed();
-                e.Handled = true;
-                dialog.Hide();
-            };
-            mouseBackReleasedHandler = (_, e) =>
-            {
-                if (e.GetCurrentPoint(dialog).Properties.PointerUpdateKind != PointerUpdateKind.XButton1Released)
-                    return;
-
-                if ((Application.Current as App)?.MainWindow is MainWindow mainWindow)
-                    mainWindow.NotifyXamlXButton1Released();
-            };
-            dialog.AddHandler(UIElement.PointerPressedEvent, mouseBackPressedHandler, handledEventsToo: true);
-            dialog.AddHandler(UIElement.PointerReleasedEvent, mouseBackReleasedHandler, handledEventsToo: true);
-        }
+            mouseBackHandlers = AttachMouseBackCloseHandlers(dialog);
 
         if (IsSystemAnimationEnabled())
-        {
-            void OnDialogLoaded(object sender, RoutedEventArgs e)
-            {
-                dialog.Loaded -= OnDialogLoaded;
-                FrameworkElement? contentHost = FindVisualChildByName(dialog, "DialogSpace");
-                if (contentHost is null) return;
-
-                contentHost.OpacityTransition = null;
-                contentHost.TranslationTransition = null;
-                contentHost.ScaleTransition = null;
-
-                float cx = contentHost.ActualWidth > 0 ? (float)(contentHost.ActualWidth / 2.0) : 200f;
-                float cy = contentHost.ActualHeight > 0 ? (float)(contentHost.ActualHeight / 2.0) : 120f;
-                contentHost.CenterPoint = new Vector3(cx, cy, 0f);
-                contentHost.Opacity = 0;
-                contentHost.Translation = new Vector3(0f, 16f, 0f);
-                contentHost.Scale = new Vector3(0.96f, 0.96f, 1f);
-
-                void StartEntrance()
-                {
-                    if (contentHost.ActualWidth > 0 && contentHost.ActualHeight > 0)
-                        contentHost.CenterPoint = new Vector3((float)(contentHost.ActualWidth / 2.0), (float)(contentHost.ActualHeight / 2.0), 0f);
-
-                    contentHost.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromMilliseconds(200) };
-                    contentHost.TranslationTransition = new Vector3Transition { Duration = TimeSpan.FromMilliseconds(260) };
-                    contentHost.ScaleTransition = new Vector3Transition { Duration = TimeSpan.FromMilliseconds(260) };
-
-                    contentHost.Opacity = 1;
-                    contentHost.Translation = Vector3.Zero;
-                    contentHost.Scale = Vector3.One;
-                }
-
-                if (!dialog.DispatcherQueue.TryEnqueue(StartEntrance))
-                    StartEntrance();
-            }
-
-            dialog.Loaded += OnDialogLoaded;
-        }
+            AttachDialogEntranceAnimation(dialog);
 
         try
         {
@@ -807,10 +954,162 @@ internal static class UiHelpers
         }
         finally
         {
-            if (mouseBackPressedHandler is not null)
-                dialog.RemoveHandler(UIElement.PointerPressedEvent, mouseBackPressedHandler);
-            if (mouseBackReleasedHandler is not null)
-                dialog.RemoveHandler(UIElement.PointerReleasedEvent, mouseBackReleasedHandler);
+            if (mouseBackHandlers.pressed is not null)
+                dialog.RemoveHandler(UIElement.PointerPressedEvent, mouseBackHandlers.pressed);
+            if (mouseBackHandlers.released is not null)
+                dialog.RemoveHandler(UIElement.PointerReleasedEvent, mouseBackHandlers.released);
+        }
+    }
+
+    private static (PointerEventHandler Pressed, PointerEventHandler Released) AttachMouseBackCloseHandlers(ContentDialog dialog)
+    {
+        MouseBackCloseDialogs.AddOrUpdate(dialog, new object());
+        PointerEventHandler pressed = (_, e) =>
+        {
+            if (e.GetCurrentPoint(dialog).Properties.PointerUpdateKind != PointerUpdateKind.XButton1Pressed)
+                return;
+
+            if ((Application.Current as App)?.MainWindow is MainWindow mainWindow)
+                mainWindow.NotifyXamlXButton1Pressed();
+            e.Handled = true;
+            dialog.Hide();
+        };
+        PointerEventHandler released = (_, e) =>
+        {
+            if (e.GetCurrentPoint(dialog).Properties.PointerUpdateKind != PointerUpdateKind.XButton1Released)
+                return;
+
+            if ((Application.Current as App)?.MainWindow is MainWindow mainWindow)
+                mainWindow.NotifyXamlXButton1Released();
+        };
+        dialog.AddHandler(UIElement.PointerPressedEvent, pressed, handledEventsToo: true);
+        dialog.AddHandler(UIElement.PointerReleasedEvent, released, handledEventsToo: true);
+        return (pressed, released);
+    }
+
+    private static void AttachDialogEntranceAnimation(ContentDialog dialog)
+    {
+        void OnDialogLoaded(object sender, RoutedEventArgs e)
+        {
+            dialog.Loaded -= OnDialogLoaded;
+
+            NormalizeBuiltInDialogTransitions(dialog);
+
+            FrameworkElement? cardHost = FindVisualChildByName(dialog, "BackgroundElement")
+                                      ?? FindVisualChildByName(dialog, "DialogSpace");
+            if (cardHost is null) return;
+
+            FrameworkElement? smokeLayer = FindVisualChildByName(dialog, "SmokeLayerBackground");
+
+            // BackgroundElement 默认模板同时设置了 RenderTransform（ScaleTransform）与 RenderTransformOrigin="0.5,0.5"，
+            // 二者都会阻止后续读写 Scale / Translation / CenterPoint / *Transition；停用内置时间线后一并清除。
+            cardHost.ClearValue(UIElement.RenderTransformProperty);
+            cardHost.ClearValue(UIElement.RenderTransformOriginProperty);
+
+            // 先置为透明起始态，避免等待布局测量期间闪出一帧静止画面。
+            cardHost.Opacity = 0;
+            cardHost.Translation = new Vector3(0f, 12f, 0f);
+            cardHost.Scale = new Vector3(0.95f, 0.95f, 1f);
+            if (smokeLayer is not null)
+                smokeLayer.Opacity = 0;
+
+            bool started = false;
+            void StartEntrance()
+            {
+                if (started || !cardHost.IsLoaded) return;
+                started = true;
+
+                float cx = cardHost.ActualWidth > 0 ? (float)(cardHost.ActualWidth / 2.0) : 200f;
+                float cy = cardHost.ActualHeight > 0 ? (float)(cardHost.ActualHeight / 2.0) : 140f;
+                cardHost.CenterPoint = new Vector3(cx, cy, 0f);
+
+                // 恢复最终静息属性值，再由 GPU Composition 关键帧接管，确保动画结束后命中测试完全同步。
+                cardHost.Opacity = 1;
+                cardHost.Translation = Vector3.Zero;
+                cardHost.Scale = Vector3.One;
+                if (smokeLayer is not null)
+                    smokeLayer.Opacity = 1;
+
+                Compositor compositor = CompositionTarget.GetCompositorForCurrentThread();
+                // Fluent 指数型柔和减速曲线，避免突兀刹停。
+                CubicBezierEasingFunction motionEase = compositor.CreateCubicBezierEasingFunction(
+                    new Vector2(0.16f, 1.0f),
+                    new Vector2(0.30f, 1.0f));
+                CubicBezierEasingFunction fadeEase = compositor.CreateCubicBezierEasingFunction(
+                    new Vector2(0.10f, 0.9f),
+                    new Vector2(0.20f, 1.0f));
+
+                ScalarKeyFrameAnimation cardOpacity = compositor.CreateScalarKeyFrameAnimation();
+                cardOpacity.Target = "Opacity";
+                cardOpacity.InsertKeyFrame(0f, 0f);
+                cardOpacity.InsertKeyFrame(1f, 1f, fadeEase);
+                cardOpacity.Duration = TimeSpan.FromMilliseconds(180);
+
+                Vector3KeyFrameAnimation cardTranslation = compositor.CreateVector3KeyFrameAnimation();
+                cardTranslation.Target = "Translation";
+                cardTranslation.InsertKeyFrame(0f, new Vector3(0f, 12f, 0f));
+                cardTranslation.InsertKeyFrame(1f, Vector3.Zero, motionEase);
+                cardTranslation.Duration = TimeSpan.FromMilliseconds(260);
+
+                Vector3KeyFrameAnimation cardScale = compositor.CreateVector3KeyFrameAnimation();
+                cardScale.Target = "Scale";
+                cardScale.InsertKeyFrame(0f, new Vector3(0.95f, 0.95f, 1f));
+                cardScale.InsertKeyFrame(1f, Vector3.One, motionEase);
+                cardScale.Duration = TimeSpan.FromMilliseconds(260);
+
+                cardHost.StartAnimation(cardOpacity);
+                cardHost.StartAnimation(cardTranslation);
+                cardHost.StartAnimation(cardScale);
+
+                if (smokeLayer is not null)
+                {
+                    ScalarKeyFrameAnimation smokeOpacity = compositor.CreateScalarKeyFrameAnimation();
+                    smokeOpacity.Target = "Opacity";
+                    smokeOpacity.InsertKeyFrame(0f, 0f);
+                    smokeOpacity.InsertKeyFrame(1f, 1f, fadeEase);
+                    smokeOpacity.Duration = TimeSpan.FromMilliseconds(200);
+                    smokeLayer.StartAnimation(smokeOpacity);
+                }
+            }
+
+            if (cardHost.ActualWidth > 0 && cardHost.ActualHeight > 0)
+                StartEntrance();
+            else if (!dialog.DispatcherQueue.TryEnqueue(StartEntrance))
+                StartEntrance();
+        }
+
+        dialog.Loaded += OnDialogLoaded;
+    }
+
+    private static void NormalizeBuiltInDialogTransitions(ContentDialog dialog)
+    {
+        if (FindVisualChildByName(dialog, "Container") is not FrameworkElement container)
+            return;
+
+        foreach (VisualStateGroup group in VisualStateManager.GetVisualStateGroups(container))
+        {
+            if (group.Name != "DialogShowingStates") continue;
+
+            foreach (VisualTransition transition in group.Transitions)
+            {
+                if (transition.To == "DialogShowing")
+                {
+                    // 停掉并清除模板内置的 1.05→1.0 反向缩放，防止与自定义入场缩放叠加抖动。
+                    transition.Storyboard?.Stop();
+                    transition.Storyboard = null;
+                }
+                else if (transition.To == "DialogHidden" && transition.Storyboard is Storyboard hideStoryboard)
+                {
+                    // 清理未使用的 ScaleTransform 缩放时间线，让退场通过 LayoutRoot 透明淡出柔和结束。
+                    for (int i = hideStoryboard.Children.Count - 1; i >= 0; i--)
+                    {
+                        if (Storyboard.GetTargetName(hideStoryboard.Children[i]) == "ScaleTransform")
+                            hideStoryboard.Children.RemoveAt(i);
+                    }
+                }
+            }
+
+            break;
         }
     }
 

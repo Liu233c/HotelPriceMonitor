@@ -9,6 +9,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading.Tasks;
 
 namespace HotelPriceMonitor
 {
@@ -19,6 +20,7 @@ namespace HotelPriceMonitor
     {
         private static readonly NotificationManager SharedNotifications = new();
         private static Window? _window;
+        private readonly Task? _sessionPreloadTask;
 
         public Window? MainWindow => _window;
 
@@ -47,8 +49,8 @@ namespace HotelPriceMonitor
                 // 尽早接管未处理异常：记录完整日志并弹窗提示用户到 GitHub 上报。
                 ErrorReporter.Install(this);
 
-                CtripSession.Load();
-                WidgetBridge.MarkAppRunning();
+                // 会话读盘 + DPAPI 解密与 WinUI XAML 资源初始化并发执行，减少冷启动关键路径等待。
+                _sessionPreloadTask = Task.Run(CtripSession.Load);
 
                 AppDomain.CurrentDomain.ProcessExit += (_, _) => SharedNotifications.Unregister();
 
@@ -69,6 +71,7 @@ namespace HotelPriceMonitor
         {
             try
             {
+                _sessionPreloadTask?.GetAwaiter().GetResult();
                 _window = new MainWindow();
             }
             catch (Exception ex)

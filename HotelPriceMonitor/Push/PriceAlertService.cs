@@ -116,16 +116,6 @@ internal static class PriceAlertService
         // 同价不重复；0.005 用来容忍浮点误差。
         if (Math.Abs(price - record.LastNotifiedPrice) < 0.005) return false;
 
-        bool toastEnabled = AppSettings.SystemNotificationEnabled;
-        bool soundEnabled = !string.IsNullOrEmpty(AppSettings.AlertSoundPath) && File.Exists(AppSettings.AlertSoundPath);
-        bool gotifyEnabled = AppSettings.GotifyNotificationEnabled &&
-                             AppSettings.GotifyToken.Length > 0 &&
-                             GotifyPushClient.TryCreateMessageUri(AppSettings.GotifyServerUrl, out _);
-
-        if (!toastEnabled && !soundEnabled && !gotifyEnabled) return false;
-
-        record.LastNotifiedPrice = price;
-
         string hotel = HotelDisplayName(record);
         string priceDisplay = priceText.Trim();
         string title = AppLanguage.Get("Push.AlertTitle");
@@ -141,12 +131,58 @@ internal static class PriceAlertService
             priceDisplay,
             record.ExpectedPrice.ToString("0.##", CultureInfo.InvariantCulture));
 
+        if (!TryDispatchAlert(title, message, record.ImageUrl)) return false;
+
+        record.LastNotifiedPrice = price;
+        return true;
+    }
+
+    /// <summary>
+    /// 售空房型恢复可订时的有房提醒：每次由“售空→可订”仅提醒一次；若再次售空并恢复可订则会重新触发。
+    /// </summary>
+    public static bool TryNotifyAvailability(WatchedRoomRecord record, string priceText)
+    {
+        if (!record.IsAvailabilityAlert || record.LastNotifiedPrice > 0) return false;
+
+        string hotel = HotelDisplayName(record);
+        string priceDisplay = string.IsNullOrWhiteSpace(priceText)
+            ? AppLanguage.Get("Price.PriceUnavailable")
+            : priceText.Trim();
+        string title = AppLanguage.Get("Price.AvailabilityAlertTitle");
+        string notSet = AppLanguage.Get("Common.NotSet");
+        string stayIn = record.CheckIn.Length > 0 ? record.CheckIn : notSet;
+        string stayOut = record.CheckOut.Length > 0 ? record.CheckOut : notSet;
+        string message = AppLanguage.Format(
+            "Price.AvailabilityAlertMessage",
+            hotel,
+            record.Name,
+            stayIn,
+            stayOut,
+            priceDisplay);
+
+        if (!TryDispatchAlert(title, message, record.ImageUrl)) return false;
+
+        double parsed = WatchedRoomStore.ParsePrice(priceText);
+        record.LastNotifiedPrice = parsed > 0 ? parsed : 1;
+        return true;
+    }
+
+    private static bool TryDispatchAlert(string title, string message, string? imageUrl)
+    {
+        bool toastEnabled = AppSettings.SystemNotificationEnabled;
+        bool soundEnabled = !string.IsNullOrEmpty(AppSettings.AlertSoundPath) && File.Exists(AppSettings.AlertSoundPath);
+        bool gotifyEnabled = AppSettings.GotifyNotificationEnabled &&
+                             AppSettings.GotifyToken.Length > 0 &&
+                             GotifyPushClient.TryCreateMessageUri(AppSettings.GotifyServerUrl, out _);
+
+        if (!toastEnabled && !soundEnabled && !gotifyEnabled) return false;
+
         if (toastEnabled)
         {
             // 通知注册在启动首帧后才做；如果提醒来得更早，这里补一次注册。
             if (!App.Notifications.IsAvailable) App.Notifications.Init();
             if (App.Notifications.IsAvailable)
-                AppToast.SendToast(title, message, record.ImageUrl);
+                AppToast.SendToast(title, message, imageUrl);
         }
 
         if (soundEnabled) PlayAlertSound();

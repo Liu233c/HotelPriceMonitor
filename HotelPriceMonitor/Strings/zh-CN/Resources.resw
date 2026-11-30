@@ -337,10 +337,10 @@
     <value>取消</value>
   </data>
   <data name="Price.FindRooms" xml:space="preserve">
-    <value>查找房型</value>
+    <value>查询</value>
   </data>
   <data name="Price.Monitoring" xml:space="preserve">
-    <value>价格监控</value>
+    <value>监控</value>
   </data>
   <data name="Price.WatchedRooms" xml:space="preserve">
     <value>已添加的房型</value>
@@ -1157,5 +1157,101 @@
   </data>
   <data name="Price.RemoveRecentSearch" xml:space="preserve">
     <value>移除该条记录</value>
+  </data>
+  <data name="Price.SoldOutTag" xml:space="preserve">
+    <value>已订完</value>
+  </data>
+  <data name="Price.AvailabilityAlertButton" xml:space="preserve">
+    <value>有房提醒</value>
+  </data>
+  <data name="Price.AvailabilityAlertAdded" xml:space="preserve">
+    <value>已添加提醒</value>
+  </data>
+  <data name="Price.AvailabilityAlertBadge" xml:space="preserve">
+    <value>有房提醒</value>
+  </data>
+  <data name="Price.AvailabilityAlertAvailableSimple" xml:space="preserve">
+    <value>可预订</value>
+  </data>
+  <data name="Price.AvailabilityStatusSoldOut" xml:space="preserve">
+    <value>已订完</value>
+  </data>
+  <data name="Price.AvailabilityAlertTitle" xml:space="preserve">
+    <value>有房提醒</value>
+  </data>
+  <data name="Price.AvailabilityAlertMessage" xml:space="preserve">
+    <value>「{0}」{1}（{2} 至 {3}）已恢复可订，当前价格 {4}。</value>
+  </data>
+  <data name="Price.AvailabilityAddedMessage" xml:space="preserve">
+    <value>已添加「{0}」的有房提醒。</value>
+  </data>
+  <data name="Price.ChartAvailabilityStatus" xml:space="preserve">
+    <value>当前</value>
+  </data>
+  <data name="Price.ChartAvailabilityChecks" xml:space="preserve">
+    <value>检测</value>
+  </data>
+  <data name="Price.ChartAvailabilityHits" xml:space="preserve">
+    <value>有房</value>
+  </data>
+  <data name="Price.ChartAvailabilityChecksUnit" xml:space="preserve">
+    <value>{0} 次</value>
+  </data>
+  <data name="Price.ChartAvailabilityWaiting" xml:space="preserve">
+    <value>等待放房提醒</value>
+  </data>
+  <data name="Price.ChartAvailabilityReady" xml:space="preserve">
+    <value>已恢复可订</value>
+  </data>
+  <data name="Price.ChartAvailabilityAxisSoldOut" xml:space="preserve">
+    <value>订完</value>
+  </data>
+  <data name="Price.ChartAvailabilityAxisAvailable" xml:space="preserve">
+    <value>可订</value>
+  </data>
+  <data name="Price.ChartAvailabilityEmpty" xml:space="preserve">
+    <value>暂无检测记录，开启监控或点击“立即刷新”后将展示放房状态时间线</value>
+  </data>
+  <data name="Price.ConvertToPriceTitle" xml:space="preserve">
+    <value>发现可订房源，是否移入价格监控？</value>
+  </data>
+  <data name="Price.ConvertToPriceMessage" xml:space="preserve">
+    <value>「{0}」{1}（{2}）当前已有可订房型，最低价 {3}。是否将其移入价格监控，或从列表中移除？</value>
+  </data>
+  <data name="Price.ConvertToPriceOfferLabel" xml:space="preserve">
+    <value>匹配方案：{0}</value>
+  </data>
+  <data name="Price.ConvertToPricePrimary" xml:space="preserve">
+    <value>移入价格监控</value>
+  </data>
+  <data name="Price.ConvertToAvailabilityTitle" xml:space="preserve">
+    <value>房型已无房，是否添加到有房提醒？</value>
+  </data>
+  <data name="Price.ConvertToAvailabilityMessage" xml:space="preserve">
+    <value>「{0}」{1}（{2}）当前已变为无房，是否将其转为「有房提醒」并在放房时提醒您，或从列表中移除？</value>
+  </data>
+  <data name="Price.ConvertToAvailabilityPrimary" xml:space="preserve">
+    <value>添加到有房提醒</value>
+  </data>
+  <data name="Price.ConvertDialogRemove" xml:space="preserve">
+    <value>移除</value>
+  </data>
+  <data name="Price.ConvertDialogKeep" xml:space="preserve">
+    <value>暂不处理</value>
+  </data>
+  <data name="Price.ConvertedToPriceTitle" xml:space="preserve">
+    <value>已移入价格监控</value>
+  </data>
+  <data name="Price.ConvertedToPriceMessage" xml:space="preserve">
+    <value>已将「{0}」移入价格监控。</value>
+  </data>
+  <data name="Price.ConvertedToAvailabilityTitle" xml:space="preserve">
+    <value>已转为有房提醒</value>
+  </data>
+  <data name="Price.ConvertedToAvailabilityMessage" xml:space="preserve">
+    <value>已将「{0}」转为有房提醒。</value>
+  </data>
+  <data name="Price.FromSuffix" xml:space="preserve">
+    <value>起</value>
   </data>
 </root>

@@ -120,6 +120,16 @@ public sealed partial class SystemTrayIcon : IDisposable
         }
     }
 
+    public ElementTheme RequestedTheme
+    {
+        get => _root.RequestedTheme;
+        set
+        {
+            CheckDisposed();
+            _root.RequestedTheme = value;
+        }
+    }
+
     public string Tooltip
     {
         get => _tooltip;

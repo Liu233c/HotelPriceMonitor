@@ -58,6 +58,9 @@ public sealed partial class MainWindow : Window
     private GCHandle _subclassHandle;
     private bool _xButton1PressedInXaml;
     private long _lastXamlXButton1Tick;
+    private bool _onboardingTipLoaded;
+    private bool _windowUncloaked;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _uncloakFailsafeTimer;
 
     /// <summary>全局提醒浮层的标识，价格监控页通过它显示监控开关提示。</summary>
     public const string GrowlToken = "price-monitor";
@@ -85,6 +88,7 @@ public sealed partial class MainWindow : Window
         CtripSession.AccountsChanged += CtripSession_AccountsChanged;
         Closed += (_, _) =>
         {
+            RevealCloakedWindow();
             DetachMouseBackSubclass();
             SaveWindowSize();
 
@@ -109,6 +113,10 @@ public sealed partial class MainWindow : Window
                 ? "Account.ProfileLoading"
                 : "Account.NotSignedIn";
         }
+
+        // 首帧 XAML 与 Mica 完成渲染前先通过 DWM Cloak 隐匿窗口，消除 WinUI 3 启动时的白/黑块闪烁。
+        SetWindowCloaked(WindowNative.GetWindowHandle(this), true);
+        StartUncloakFailsafeTimer();
 
         RestoreWindowSize();
         AttachMouseBackNavigation();
@@ -157,6 +165,8 @@ public sealed partial class MainWindow : Window
         AppTitleBar.IsBackButtonVisible = CanGoBack;
         _isInitializing = false;
         NavView.SelectedItem = NavView.MenuItems[0];
+        if (NavFrame.Content is PriceMonitorPage initialMonitorPage)
+            initialMonitorPage.PrepareInitialEntrance();
         UiHelpers.AttachNavIconAnimation(Menu1, Menu1Icon, UiHelpers.NavIconMotion.Monitor);
         UiHelpers.AttachNavIconAnimation(Menu2, Menu2Icon, UiHelpers.NavIconMotion.Account);
         UiHelpers.AttachNavIconAnimation(Menu3, Menu3Icon, UiHelpers.NavIconMotion.Push);
@@ -167,11 +177,16 @@ public sealed partial class MainWindow : Window
             InitializeTrayIcon();
             TaskbarBadgeService.Refresh();
 
-            // 首帧之后再注册通知（注册本身约 300ms）。
+            // 首帧之后再注册通知（注册本身约 300ms）及上报进程存活状态。
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+                () => _ = Task.Run(WidgetBridge.MarkAppRunning));
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
                 () => App.InitNotifications());
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
                 () => _ = LoadFooterProfileAsync(silent: _footerNickname.Length > 0));
+            // 等待 NavigationView 与首页的 Normal 优先级模板/自适应布局全部完成后再安排揭幕，避免未画完就露黑底。
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+                ScheduleUncloakAfterFirstFrame);
 
             // 首次启动先要求同意隐私政策；不同意则退出。
             if (!PrivacyConsentStore.IsAccepted && !await ShowPrivacyConsentAsync())
@@ -337,6 +352,16 @@ public sealed partial class MainWindow : Window
         await ShowOnboardingStepAsync(0);
     }
 
+    private TeachingTip EnsureOnboardingTip()
+    {
+        if (!_onboardingTipLoaded)
+        {
+            _ = RootGrid.FindName(nameof(OnboardingTip));
+            _onboardingTipLoaded = true;
+        }
+        return OnboardingTip;
+    }
+
     /// <summary>
     /// 依次展示引导：账号管理 → 酒店搜索框 → 入住日期 → 获取数据 → 价格监控 →
     /// 预期价格 → 开启监控。后两步需要先切到“价格监控”面板。
@@ -358,7 +383,8 @@ public sealed partial class MainWindow : Window
 
             // 每一步都先关闭再重新打开：只改 Target 时提示会原地跳过去，没有入场动画，
             // 首页那几步看起来就像“突然出现”，而切换视图那一步反而有动画。
-            OnboardingTip.IsOpen = false;
+            if (_onboardingTipLoaded)
+                OnboardingTip.IsOpen = false;
             await Task.Delay(200);
 
             if (index >= 5)
@@ -427,23 +453,24 @@ public sealed partial class MainWindow : Window
                 return;
             }
 
-            OnboardingTip.Target = target;
-            OnboardingTip.Title = AppLanguage.Get(titleKey);
-            OnboardingTip.Subtitle = AppLanguage.Get(bodyKey);
+            TeachingTip tip = EnsureOnboardingTip();
+            tip.Target = target;
+            tip.Title = AppLanguage.Get(titleKey);
+            tip.Subtitle = AppLanguage.Get(bodyKey);
             bool isLastStep = index >= 6;
             if (isLastStep)
             {
                 // WinUI 3 TeachingTip 在非轻触关闭模式下，只要设置了 ActionButtonContent 就会强制同时显示底部 CloseButton；
                 // 最后一步只保留 CloseButtonContent="完成" 并清空 ActionButtonContent，即可仅显示单个“完成”按钮。
-                OnboardingTip.ClearValue(TeachingTip.ActionButtonContentProperty);
-                OnboardingTip.CloseButtonContent = AppLanguage.Get("Onboarding.Finish");
+                tip.ClearValue(TeachingTip.ActionButtonContentProperty);
+                tip.CloseButtonContent = AppLanguage.Get("Onboarding.Finish");
             }
             else
             {
-                OnboardingTip.ActionButtonContent = AppLanguage.Get("Onboarding.Next");
-                OnboardingTip.CloseButtonContent = AppLanguage.Get("Onboarding.Skip");
+                tip.ActionButtonContent = AppLanguage.Get("Onboarding.Next");
+                tip.CloseButtonContent = AppLanguage.Get("Onboarding.Skip");
             }
-            OnboardingTip.IsOpen = true;
+            tip.IsOpen = true;
         }
         finally
         {
@@ -470,7 +497,8 @@ public sealed partial class MainWindow : Window
     {
         _onboardingActive = false;
         _onboardingStep = -1;
-        OnboardingTip.IsOpen = false;
+        if (_onboardingTipLoaded)
+            OnboardingTip.IsOpen = false;
         OnboardingStore.MarkCompleted();
     }
 
@@ -508,7 +536,10 @@ public sealed partial class MainWindow : Window
             string iconPath = GetTrayIconPath();
             if (iconPath.Length == 0) return;
 
-            _trayIcon = new SystemTrayIcon(1, iconPath, AppLanguage.Get("Tray.Tooltip"));
+            _trayIcon = new SystemTrayIcon(1, iconPath, AppLanguage.Get("Tray.Tooltip"))
+            {
+                RequestedTheme = RootGrid.RequestedTheme
+            };
             _trayIcon.LeftClick += (_, _) => App.ToForeground();
             _trayIcon.RightClick += (_, e) => e.Flyout = BuildTrayMenu();
             _trayIcon.IsVisible = true;
@@ -1172,6 +1203,27 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>在全局弹窗队列中串行等待 XamlRoot 就绪后执行弹窗回调，避免与其他系统/页面弹窗冲突。</summary>
+    public async Task RunSerializedDialogAsync(Func<XamlRoot, Task> showDialogAsync)
+    {
+        await _noticeDialogGate.WaitAsync();
+        try
+        {
+            if (!await WaitForDialogSlotAsync() || RootGrid.XamlRoot is not { } root)
+                return;
+
+            await showDialogAsync(root);
+        }
+        catch (Exception)
+        {
+            // 窗口关闭或已有模态框时忽略。
+        }
+        finally
+        {
+            _noticeDialogGate.Release();
+        }
+    }
+
     /// <summary>等待 XamlRoot 就绪且当前无其他 ContentDialog 占用，避免触发 WinUI 单弹窗并发异常。</summary>
     private async Task<bool> WaitForDialogSlotAsync()
     {
@@ -1204,6 +1256,11 @@ public sealed partial class MainWindow : Window
     public void ApplyTheme(ElementTheme theme)
     {
         RootGrid.RequestedTheme = theme;
+        if (_trayIcon is not null)
+            _trayIcon.RequestedTheme = theme;
+        if (GetOpenContentDialog() is ContentDialog openDialog)
+            openDialog.RequestedTheme = theme;
+        UpdateDwmDarkModeAttribute(theme);
         UpdateTitleBarButtonColors();
     }
 
@@ -1436,6 +1493,82 @@ public sealed partial class MainWindow : Window
             return 1.0;
         }
     }
+
+    private void StartUncloakFailsafeTimer()
+    {
+        if (_windowUncloaked) return;
+        _uncloakFailsafeTimer = DispatcherQueue.CreateTimer();
+        _uncloakFailsafeTimer.Interval = TimeSpan.FromMilliseconds(1500);
+        _uncloakFailsafeTimer.IsRepeating = false;
+        _uncloakFailsafeTimer.Tick += (_, _) =>
+        {
+            Logger.Info("Uncloak failsafe timer triggered.");
+            RevealCloakedWindow();
+        };
+        _uncloakFailsafeTimer.Start();
+    }
+
+    private void ScheduleUncloakAfterFirstFrame()
+    {
+        if (_windowUncloaked) return;
+
+        // DWM Cloak 期间 CompositionTarget.Rendering 会被节流；
+        // 在首轮 Low 优先级队列（NavView 与首页布局已全部完成）后再让出一个 Low 帧提交 DComp 表面即可立即揭幕。
+        if (!DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, RevealCloakedWindow))
+            RevealCloakedWindow();
+    }
+
+    private void RevealCloakedWindow()
+    {
+        if (_windowUncloaked) return;
+        _windowUncloaked = true;
+        _uncloakFailsafeTimer?.Stop();
+        _uncloakFailsafeTimer = null;
+        SetWindowCloaked(WindowNative.GetWindowHandle(this), false);
+
+        if (NavFrame.Content is PriceMonitorPage initialMonitorPage)
+            initialMonitorPage.PlayInitialEntrance();
+    }
+
+    private void UpdateDwmDarkModeAttribute(ElementTheme theme)
+    {
+        try
+        {
+            IntPtr hwnd = WindowNative.GetWindowHandle(this);
+            if (hwnd == IntPtr.Zero) return;
+
+            bool isDark = theme switch
+            {
+                ElementTheme.Dark => true,
+                ElementTheme.Light => false,
+                _ => Application.Current.RequestedTheme == ApplicationTheme.Dark
+            };
+            int value = isDark ? 1 : 0;
+            _ = DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkMode, ref value, sizeof(int));
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    private static void SetWindowCloaked(IntPtr hwnd, bool cloaked)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        try
+        {
+            int value = cloaked ? 1 : 0;
+            _ = DwmSetWindowAttribute(hwnd, DwmwaCloak, ref value, sizeof(int));
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
+
+    private const int DwmwaCloak = 13;
+    private const int DwmwaUseImmersiveDarkMode = 20;
 
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hwnd);
